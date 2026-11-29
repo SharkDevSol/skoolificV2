@@ -68,6 +68,11 @@ class ApiService {
   int? lastStatusCode;
   String? lastError;
 
+  /// Result details of the last updateMarks call.
+  bool lastPartial = false;
+  List<String> lastSkippedNames = const [];
+  List<String> lastIgnoredNames = const [];
+
   // ---------------------------------------------------------------- AUTH
 
   Future<Map<String, dynamic>> login({
@@ -243,14 +248,27 @@ class ApiService {
       retries: 3,
     );
     var ok = _ok(res);
+    lastPartial = false;
+    lastSkippedNames = const [];
+    lastIgnoredNames = const [];
+    final d = _safeJson(res.body);
     if (ok) {
-      final d = _safeJson(res.body);
       final updated = d is Map ? d['updatedCount'] : null;
       if (updated is num && updated == 0) {
         ok = false;
         lastStatusCode = 422;
         lastError = (d is Map ? d['error']?.toString() : null) ??
             'No marks were saved. Please retry.';
+      } else if (d is Map) {
+        lastPartial = d['partial'] == true;
+        final skipped = d['skippedNames'];
+        final ignored = d['ignoredNames'];
+        if (skipped is List) lastSkippedNames = skipped.map((e) => e.toString()).toList();
+        if (ignored is List) lastIgnoredNames = ignored.map((e) => e.toString()).toList();
+        if (lastPartial) {
+          lastStatusCode = 207;
+          lastError = (d['error']?.toString()) ?? 'Some students were not saved.';
+        }
       }
     }
     if (ok) {

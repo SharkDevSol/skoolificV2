@@ -9,6 +9,7 @@ import '../../core/services/api_service.dart';
 import '../../core/services/offline_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/utils/class_id.dart';
+import '../../core/utils/number_input.dart';
 import '../../widgets/app_widgets.dart';
 import '../../app/app_provider.dart';
 import '../../models/models.dart';
@@ -87,7 +88,7 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
         final saved = d[r.studentId];
         if (saved is! Map) continue;
         saved.forEach((k, v) {
-          final val = v is num ? v.toDouble() : double.tryParse('$v');
+          final val = v is num ? v.toDouble() : parseMarkInput(v);
           if (val == null) return;
           r.marks[k.toString()] = val;
           _dirty.add('${r.studentId}|$k');
@@ -437,14 +438,15 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
       // Push anything already queued for this form first, so an old queued
       // save can never overwrite the marks we are about to write.
       await OfflineService.flush();
-      final ok = await ApiService().updateMarks(
+      final api = ApiService();
+      final ok = await api.updateMarks(
         subjectName: _selectedAssignment!.subjectName,
         className: _selectedAssignment!.className,
         termNumber: _selectedTerm,
         rows: rows,
         changedOnly: true,
       );
-      if (ok) {
+      if (ok && !api.lastPartial) {
         _clearDraft();
         _dirty.clear();
         _snapshotCurrent();
@@ -455,17 +457,35 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
           showSuccess(context, 'Saved ${rows.length} student${rows.length == 1 ? '' : 's'} ✓');
         }
         await _fetchMarkList(force: true);
+      } else if (ok && api.lastPartial) {
+        // Some rows were saved, others were ignored/skipped. Never claim the
+        // whole class was saved: name the students that were not saved and
+        // keep their typed marks in the draft so nothing is lost.
+        final missing = <String>[...api.lastIgnoredNames, ...api.lastSkippedNames];
+        final savedCount = rows.length - missing.length;
+        if (mounted) {
+          showError(
+            context,
+            'Saved $savedCount of ${rows.length}. Not saved: ${missing.join(', ')}'
+            '${api.lastIgnoredNames.isNotEmpty ? ' (hidden by the unpaid-fees rule)' : ''}',
+          );
+        }
+        await _fetchMarkList(force: true);
       } else if (mounted) {
-        final api = ApiService();
         if (api.lastStatusCode == 403) {
           // Admin locked the list while we were editing — refresh the lock
           // state and show the server's reason.
           showError(context, api.lastError ?? tr(context, 'locked'));
           await _fetchMarkList(force: true);
+        } else if (api.lastStatusCode == 422) {
+          // A real data/config problem (student not on the list, columns not
+          // matched...). Retrying will not help: do not queue it and do not
+          // pretend it will sync later.
+          showError(context, api.lastError ?? 'Marks were not saved. Refresh the list and try again.');
+          await _fetchMarkList(force: true);
         } else {
-          // Keep a local backup even when the server says it failed (for
-          // example 0 rows saved for a Tarbiya/Arabic form). The queue retries
-          // automatically and the teacher does not have to type it again.
+          // Keep a local backup for temporary network/server errors. The
+          // queue retries automatically and the teacher does not retype.
           await OfflineService.enqueue('save_marks', payload);
           _dirty.clear();
           _snapshotCurrent();
@@ -1027,7 +1047,7 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
       for (final s in raw) {
         final m = Map<String, dynamic>.from(s as Map);
         final name = m['student_name']?.toString() ?? '';
-        final parsed = double.tryParse(m['total']?.toString() ?? '');
+        final parsed = parseMarkInput(m['total']);
         double total;
         if (parsed != null) {
           total = parsed;
@@ -1035,7 +1055,7 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
           var sum = 0.0;
           for (final c in comps) {
             final v = m[c.componentKey] ?? m[c.name];
-            sum += double.tryParse(v?.toString() ?? '') ?? 0;
+            sum += parseMarkInput(v) ?? 0;
           }
           total = sum;
         }
@@ -1499,7 +1519,7 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
                                         : null,
                                   ),
                                   onChanged: (txt) {
-                                    final parsed = double.tryParse(txt);
+                                    final parsed = parseMarkInput(txt);
                                     student.marks[c.name] = parsed ?? 0.0;
                                     _dirty.add('${student.studentId}|${c.name}');
                                     _queueDraft();
@@ -1652,7 +1672,7 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
                                       borderRadius: BorderRadius.circular(12)),
                                 ),
                                 onChanged: (val) {
-                                  final parsed = double.tryParse(val) ?? 0.0;
+                                  final parsed = parseMarkInput(val) ?? 0.0;
                                   student.marks[comp.name] = parsed;
                                   _dirty.add('${student.studentId}|${comp.name}');
                                   _queueDraft();

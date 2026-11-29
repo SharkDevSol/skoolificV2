@@ -1,3 +1,5 @@
+import '../core/utils/number_input.dart';
+
 class StaffUser {
   final int id;
   final int globalStaffId;
@@ -255,14 +257,14 @@ class StudentMarkRow {
     final parsedMarks = <String, double>{};
     for (final c in components) {
       final v = j[c.componentKey] ?? j[c.name];
-      parsedMarks[c.name] = v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0.0;
+      parsedMarks[c.name] = v is num ? v.toDouble() : parseMarkInput(v) ?? 0.0;
     }
     return StudentMarkRow(
       studentId: j['id']?.toString() ?? j['student_id']?.toString() ?? '',
       studentName: (j['student_name']?.toString() ?? '').trim(),
       rollNumber: (j['class_id'] ?? j['roll_number'])?.toString(),
       marks: parsedMarks,
-      total: j['total'] is num ? (j['total'] as num).toDouble() : double.tryParse(j['total']?.toString() ?? '0') ?? 0.0,
+      total: j['total'] is num ? (j['total'] as num).toDouble() : parseMarkInput(j['total']) ?? 0.0,
       passStatus: j['pass_status']?.toString() ?? 'Fail',
     );
   }
@@ -272,14 +274,14 @@ class StudentMarkRow {
       final rawMarks = Map<String, dynamic>.from(j['marks']);
       final parsedMarks = <String, double>{};
       rawMarks.forEach((k, v) {
-        parsedMarks[k] = v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '0') ?? 0.0;
+        parsedMarks[k] = v is num ? v.toDouble() : parseMarkInput(v) ?? 0.0;
       });
       return StudentMarkRow(
         studentId: j['student_id']?.toString() ?? j['school_id']?.toString() ?? j['id']?.toString() ?? '',
         studentName: j['student_name']?.toString() ?? j['name']?.toString() ?? '',
         rollNumber: j['roll_number']?.toString(),
         marks: parsedMarks,
-        total: j['total'] is num ? (j['total'] as num).toDouble() : double.tryParse(j['total']?.toString() ?? '0') ?? 0.0,
+        total: j['total'] is num ? (j['total'] as num).toDouble() : parseMarkInput(j['total']) ?? 0.0,
         passStatus: j['pass_status']?.toString() ?? 'Pass',
       );
     }
