@@ -1117,6 +1117,8 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
             children: [
               _statChip(tr(context, 'average'),
                   cur.avg.toStringAsFixed(1), AppColors.primary),
+              _statChip(tr(context, 'total'),
+                  cur.sumMarks.toStringAsFixed(0), AppColors.accent),
               _statChip(tr(context, 'highest'),
                   '${cur.high.toStringAsFixed(0)}  ${cur.highName}', AppColors.success),
               _statChip(tr(context, 'lowest'),
@@ -1314,6 +1316,7 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 4),
                 Text(
+                  '${tr(context, 'total')}: ${s.sumMarks.toStringAsFixed(0)}  •  '
                   '${tr(context, 'highest')}: ${s.high.toStringAsFixed(0)} (${s.highName})  •  '
                   '${tr(context, 'lowest')}: ${s.low.toStringAsFixed(0)} (${s.lowName})  •  '
                   '${tr(context, 'pass_rate')}: ${s.passPct.toStringAsFixed(0)}%',
@@ -1325,6 +1328,21 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
             ),
     );
   }
+
+  Widget _summaryStat(String label, String value, Color color) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(value,
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w900, color: color)),
+          const SizedBox(width: 4),
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary)),
+        ],
+      );
 
   Widget _statChip(String label, String value, Color color) => Container(
         width: 104,
@@ -1363,7 +1381,17 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
         .clamp(180.0, 300.0)
         .toDouble();
     final cellWidth = 92.0;
-    final tableWidth = nameWidth + comps.length * cellWidth;
+    const totalWidth = 96.0;
+    final tableWidth = nameWidth + totalWidth + comps.length * cellWidth;
+
+    // Live totals for the whole class (recomputed on every keystroke).
+    double classTotal = 0;
+    var enteredStudents = 0;
+    for (final s in students) {
+      classTotal += s.total;
+      if (s.total > 0) enteredStudents++;
+    }
+    final classAverage = students.isEmpty ? 0.0 : classTotal / students.length;
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -1372,6 +1400,28 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
         width: tableWidth,
         child: Column(
           children: [
+            // Live class summary (total of every student's marks, average)
+            Container(
+              width: tableWidth,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft.withOpacity(0.55),
+                border: Border(
+                    bottom: BorderSide(color: AppColors.border.withOpacity(0.6))),
+              ),
+              child: Row(
+                children: [
+                  _summaryStat(tr(context, 'total'), _fmt(classTotal),
+                      AppColors.primary),
+                  const SizedBox(width: 18),
+                  _summaryStat(tr(context, 'average'),
+                      classAverage.toStringAsFixed(1), AppColors.info),
+                  const SizedBox(width: 18),
+                  _summaryStat(tr(context, 'students'),
+                      '$enteredStudents/${students.length}', AppColors.textSecondary),
+                ],
+              ),
+            ),
             // Header row
             Container(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1387,6 +1437,27 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
                         style: const TextStyle(
                             fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary),
                       ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: totalWidth,
+                    child: Column(
+                      children: [
+                        Text(
+                          tr(context, 'total'),
+                          style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary),
+                        ),
+                        const Text(
+                          '100%',
+                          style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary),
+                        ),
+                      ],
                     ),
                   ),
                   ...comps.map((c) => SizedBox(
@@ -1465,6 +1536,32 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: totalWidth,
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: (student.total >= _passThreshold
+                                        ? AppColors.success
+                                        : AppColors.danger)
+                                    .withOpacity(0.10),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${_fmt(student.total)}/100',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  color: student.total >= _passThreshold
+                                      ? AppColors.success
+                                      : AppColors.danger,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -1827,6 +1924,7 @@ class _SubjStats {
       if (t.value >= threshold) passCount++;
     }
     avg = sum / totals.length;
+    sumMarks = sum;
     passPct = (passCount / totals.length) * 100;
     highName = ranked.first.key;
     high = ranked.first.value;
@@ -1840,6 +1938,7 @@ class _SubjStats {
   int total = 0;
   int passCount = 0;
   double avg = 0;
+  double sumMarks = 0;
   double high = 0;
   double low = 0;
   String highName = '';
