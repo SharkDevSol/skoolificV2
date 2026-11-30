@@ -1,7 +1,9 @@
 import '../services/storage_service.dart';
+import '../config/app_variant.dart';
 
 class ApiConstants {
   static String get baseUrl {
+    if (AppVariant.isNoble) return 'https://noble.skoolific.com';
     final branch = (StorageService.branchCode ?? StorageService.savedBranchCode ?? '').toUpperCase();
     if (branch.contains('BILAL')) {
       return 'https://bilal.skoolific.com';

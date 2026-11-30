@@ -26,6 +26,24 @@ android {
         versionName = flutter.versionName
     }
 
+    buildFeatures {
+        resValues = true
+    }
+
+    flavorDimensions += "school"
+    productFlavors {
+        create("iqra") {
+            dimension = "school"
+            applicationId = "com.skoolific.staff"
+            resValue("string", "app_name", "IQRA Staff")
+        }
+        create("noble") {
+            dimension = "school"
+            applicationId = "com.skoolific.noblestaff"
+            resValue("string", "app_name", "Noble Staff")
+        }
+    }
+
     signingConfigs {
         create("upload") {
             // Google Play upload key (from key.properties)
@@ -80,4 +98,6 @@ flutter {
 
 // 6.2: FCM — the firebase_messaging Flutter plugin brings the native library;
 // we only apply the google-services plugin to read google-services.json.
-apply(plugin = "com.google.gms.google-services")
+if (!project.hasProperty("noFirebase")) {
+    apply(plugin = "com.google.gms.google-services")
+}

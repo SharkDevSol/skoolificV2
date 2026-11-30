@@ -44,6 +44,11 @@ android {
             applicationId = "com.skoolific.bilaladmin"
             resValue("string", "app_name", "Bilal Admin")
         }
+        create("noble") {
+            dimension = "school"
+            applicationId = "com.skoolific.nobleadmin"
+            resValue("string", "app_name", "Noble Admin")
+        }
     }
 
     signingConfigs {

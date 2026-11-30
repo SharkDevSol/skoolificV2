@@ -3,6 +3,8 @@ import '../config/app_flavor.dart';
 
 class ApiConstants {
   static String get baseUrl {
+    // Noble builds only talk to the Noble server/DB.
+    if (kNoble) return 'https://noble.skoolific.com';
     // IQRA Staff builds never talk to the Bilal server.
     if (kIqraOnly) return 'https://iqra.skoolific.com';
     final branch = (StorageService.branchCode ?? StorageService.savedBranchCode ?? '').toUpperCase();

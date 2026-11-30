@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../core/config/app_flavor.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/services/storage_service.dart';
@@ -105,7 +106,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
                       itemCount: _notifs.length,
                       itemBuilder: (context, idx) {
                         final n = _notifs[idx];
-                        final title = n['title']?.toString() ?? 'IQRA Staff Alert';
+                        final title = n['title']?.toString() ?? '${kAppName} Alert';
                         final body = n['body']?.toString() ?? '';
                         final time = n['time']?.toString() ?? '';
 

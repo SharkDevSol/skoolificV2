@@ -3,6 +3,8 @@ import 'package:flutter_floating_bottom_bar/flutter_floating_bottom_bar.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_theme.dart';
+import '../core/config/app_brand.dart';
+import '../core/config/app_flavor.dart';
 import '../core/l10n/app_localizations.dart';
 import '../core/services/update_service.dart';
 import '../core/services/offline_service.dart';
@@ -247,13 +249,13 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
               ),
               child: Row(
                 children: [
-                  Image.asset('assets/images/logo.png', width: 32, height: 32),
+                  Image.asset(AppBrand.logo, width: 32, height: 32),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Row(
                       children: [
                         Text(
-                          tr(context, 'app_title'),
+                          kNoble ? kAppName : tr(context, 'app_title'),
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,

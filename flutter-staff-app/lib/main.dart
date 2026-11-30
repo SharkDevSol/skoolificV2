@@ -8,6 +8,7 @@ import 'core/services/offline_service.dart';
 import 'core/services/push_service.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 export 'core/services/push_service.dart' show firebaseBackgroundHandler;
+import 'core/config/app_flavor.dart';
 import 'core/theme/app_theme.dart';
 import 'core/l10n/app_localizations.dart';
 import 'app/app_provider.dart';
@@ -65,7 +66,7 @@ class MyApp extends StatelessWidget {
           AppLocalizations.currentLocale = loc;
 
           return MaterialApp(
-            title: 'IQRA Staff',
+            title: kAppName,
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,

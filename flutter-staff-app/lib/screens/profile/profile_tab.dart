@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_flavor.dart';
+import '../../core/config/app_brand.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/l10n/app_localizations.dart';
@@ -103,7 +105,7 @@ class ProfileTab extends StatelessWidget {
                       child: Opacity(
                         opacity: 0.12,
                         child: Image.asset(
-                          'assets/images/logo.png',
+                          AppBrand.logo,
                           width: 160,
                           height: 160,
                         ),
@@ -117,14 +119,14 @@ class ProfileTab extends StatelessWidget {
                           // Header: School logo + Badge
                           Row(
                             children: [
-                              Image.asset('assets/images/logo.png', width: 36, height: 36),
+                              Image.asset(AppBrand.logo, width: 36, height: 36),
                               const SizedBox(width: 10),
                               const Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'IQRA ACADEMY',
+                                      kNoble ? 'NOBLE ACADEMY' : 'IQRA ACADEMY',
                                       style: TextStyle(
                                         color: Colors.white,
                                         fontSize: 15,

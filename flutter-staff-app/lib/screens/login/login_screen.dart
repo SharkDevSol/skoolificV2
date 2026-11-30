@@ -34,19 +34,23 @@ class _LoginScreenState extends State<LoginScreen> {
   bool get _locked => _lockUntil != null && DateTime.now().isBefore(_lockUntil!);
 
   final List<String> _quickBranches = [
-    'IQRA1',
-    'IQRA2',
-    'IQRA3',
-    'IQRA4',
-    'IQRA5',
-    if (!kIqraOnly) 'BILAL',
+    if (!kNoble) ...[
+      'IQRA1',
+      'IQRA2',
+      'IQRA3',
+      'IQRA4',
+      'IQRA5',
+      if (!kIqraOnly) 'BILAL',
+    ],
   ];
 
   @override
   void initState() {
     super.initState();
     _rememberMe = StorageService.rememberMe;
-    final savedBranch = StorageService.branchCode ?? StorageService.savedBranchCode ?? 'IQRA1';
+    final savedBranch = kNoble
+        ? 'NOBLE'
+        : (StorageService.branchCode ?? StorageService.savedBranchCode ?? kDefaultBranch);
     _branchCtrl.text = (kIqraOnly && savedBranch.toUpperCase().contains('BILAL'))
         ? 'IQRA1'
         : savedBranch;
@@ -67,7 +71,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _handleLogin() async {
     if (_locked) { setState(() => _error = 'Too many wrong attempts. Locked for 1 minute.'); return; }
-    final branch = _branchCtrl.text.trim().toUpperCase();
+    final branch = kNoble ? 'NOBLE' : _branchCtrl.text.trim().toUpperCase();
     final username = _userCtrl.text.trim();
     final password = _passCtrl.text;
 
@@ -75,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = tr(context, 'branch_required'));
       return;
     }
-    if (kIqraOnly && branch.contains('BILAL')) {
+    if (kIqraOnly && !kNoble && branch.contains('BILAL')) {
       setState(() => _error =
           'This app is for IQRA branches. Bilal staff must use the Bilal Staff app.');
       return;
@@ -183,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      tr(context, 'app_title'),
+                      kNoble ? kAppName : tr(context, 'app_title'),
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w800,
@@ -193,7 +197,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      tr(context, 'sign_in'),
+                      kNoble ? 'Sign in to Noble Staff' : tr(context, 'sign_in'),
                       style: TextStyle(
                         fontSize: 14,
                         color: isDark ? Colors.white70 : AppColors.textSecondary,
@@ -207,6 +211,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (!kNoble) ...[
                           // Quick Branch Pills
                           Text(
                             tr(context, 'branch_code'),
@@ -258,6 +263,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
+                          ],
 
                           // Username
                           Text(

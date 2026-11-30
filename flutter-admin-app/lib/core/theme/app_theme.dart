@@ -5,14 +5,26 @@ import '../config/app_variant.dart';
 /// IQRA: maroon + orange. Bilal: gold + bronze.
 class AppColors {
   // Primary
-  static const Color primary = AppVariant.isBilal ? Color(0xFFE5C518) : Color(0xFF7B2D26);
-  static const Color primaryDark = AppVariant.isBilal ? Color(0xFF8A6A0B) : Color(0xFF5A1E18);
-  static const Color primaryLight = AppVariant.isBilal ? Color(0xFFFBF3D0) : Color(0xFFF5E8E7);
-  static const Color primarySoft = AppVariant.isBilal ? Color(0xFFFFFBEA) : Color(0xFFFCF5F5);
+  static const Color primary = AppVariant.isNoble
+      ? Color(0xFF0E6B7A)
+      : (AppVariant.isBilal ? Color(0xFFE5C518) : Color(0xFF7B2D26));
+  static const Color primaryDark = AppVariant.isNoble
+      ? Color(0xFF0A4E59)
+      : (AppVariant.isBilal ? Color(0xFF8A6A0B) : Color(0xFF5A1E18));
+  static const Color primaryLight = AppVariant.isNoble
+      ? Color(0xFFE7F2F4)
+      : (AppVariant.isBilal ? Color(0xFFFBF3D0) : Color(0xFFF5E8E7));
+  static const Color primarySoft = AppVariant.isNoble
+      ? Color(0xFFF3F9FA)
+      : (AppVariant.isBilal ? Color(0xFFFFFBEA) : Color(0xFFFCF5F5));
 
   // Accent
-  static const Color accent = AppVariant.isBilal ? Color(0xFF8A6A0B) : Color(0xFFE8872B);
-  static const Color accentSoft = AppVariant.isBilal ? Color(0xFFF4EBD9) : Color(0xFFFDF0E5);
+  static const Color accent = AppVariant.isNoble
+      ? Color(0xFF7A4A1E)
+      : (AppVariant.isBilal ? Color(0xFF8A6A0B) : Color(0xFFE8872B));
+  static const Color accentSoft = AppVariant.isNoble
+      ? Color(0xFFF6EEE6)
+      : (AppVariant.isBilal ? Color(0xFFF4EBD9) : Color(0xFFFDF0E5));
 
   // Background & surface
   static const Color bg = Color(0xFFF7F8FC);
@@ -39,7 +51,9 @@ class AppColors {
   static const Color border = Color(0xFFE6E8F0);
   static const Color borderStrong = Color(0xFFD3D7E8);
 
-  static const Color maroonHeader = AppVariant.isBilal ? Color(0xFFE5C518) : Color(0xFF7B2D26);
+  static const Color maroonHeader = AppVariant.isNoble
+      ? Color(0xFF0E6B7A)
+      : (AppVariant.isBilal ? Color(0xFFE5C518) : Color(0xFF7B2D26));
 }
 
 class AppTheme {

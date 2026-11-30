@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_brand.dart';
 import 'package:provider/provider.dart';
 import '../../app/app_provider.dart';
 import '../../core/config/app_variant.dart';
@@ -59,7 +60,7 @@ class _AdminShellState extends State<AdminShell> {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Image.asset('assets/images/logo.png', fit: BoxFit.contain),
+              child: Image.asset(AppBrand.logo, fit: BoxFit.contain),
             ),
             const SizedBox(width: 10),
             Expanded(

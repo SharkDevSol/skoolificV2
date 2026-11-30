@@ -1,10 +1,12 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_flavor.dart';
 
 /// Updates are handled by Google Play only (no browser/APK download).
 /// The store updates the app automatically; the in-app button simply opens
 /// the Play listing so a teacher can tap Update there.
 class UpdateService {
-  static const String packageName = 'com.skoolific.staff';
+  static String get packageName =>
+      kNoble ? 'com.skoolific.noblestaff' : 'com.skoolific.staff';
 
   /// Play Store listing (used when the market:// scheme is unavailable).
   static String get playStoreUrl =>

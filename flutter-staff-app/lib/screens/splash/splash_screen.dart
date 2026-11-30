@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/config/app_flavor.dart';
+import '../../core/config/app_brand.dart';
 import '../../core/services/storage_service.dart';
 import '../../widgets/app_widgets.dart';
 import '../../app/app_shell.dart';
@@ -67,15 +69,15 @@ class _SplashScreenState extends State<SplashScreen> {
                   ],
                 ),
                 child: Image.asset(
-                  'assets/images/logo.png',
+                  AppBrand.logo,
                   width: 80,
                   height: 80,
                 ),
               ),
               const SizedBox(height: 24),
-              const Text(
-                'IQRA Staff',
-                style: TextStyle(
+              Text(
+                kAppName,
+                style: const TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w900,
                   color: AppColors.primary,

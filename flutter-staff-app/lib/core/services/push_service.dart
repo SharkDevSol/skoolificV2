@@ -3,12 +3,16 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'storage_service.dart';
 import '../constants/api_constants.dart';
+import '../config/app_flavor.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../../app/app_shell.dart';
 
 class PushService {
   static Future<void> init() async {
+    // Noble has no Firebase Android app registered yet; skip push cleanly
+    // instead of initialising with another school's project.
+    if (kNoble) return;
     try {
       await Firebase.initializeApp();
       final fcm = FirebaseMessaging.instance;

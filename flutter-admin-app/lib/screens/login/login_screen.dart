@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_brand.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/config/app_variant.dart';
@@ -35,6 +36,8 @@ class _LoginScreenState extends State<LoginScreen> {
     var savedBranch = StorageService.branchCode ?? StorageService.savedBranchCode ?? AppVariant.defaultBranch;
     if (AppVariant.isBilal) {
       savedBranch = 'BILAL';
+    } else if (AppVariant.isNoble) {
+      savedBranch = 'NOBLE';
     } else if (savedBranch.toUpperCase().contains('BILAL')) {
       savedBranch = 'IQRA3';
     }
@@ -52,7 +55,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    final branch = AppVariant.isBilal ? 'BILAL' : _branchCtrl.text.trim().toUpperCase();
+    final branch = (AppVariant.isBilal || AppVariant.isNoble)
+        ? AppVariant.defaultBranch
+        : _branchCtrl.text.trim().toUpperCase();
     final username = _userCtrl.text.trim();
     final password = _passCtrl.text;
 
@@ -158,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       padding: const EdgeInsets.all(14),
                       child: Image.asset(
-                        'assets/images/logo.png',
+                        AppBrand.logo,
                         fit: BoxFit.contain,
                       ),
                     ),
@@ -188,7 +193,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (!AppVariant.isBilal) ...[
+                          if (!AppVariant.isBilal && !AppVariant.isNoble) ...[
                             // Quick Branch Pills
                             Text(
                               tr(context, 'branch_code'),

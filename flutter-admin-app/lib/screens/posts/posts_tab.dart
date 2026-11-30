@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_variant.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/l10n/app_localizations.dart';
@@ -89,7 +90,7 @@ class _PostsTabState extends State<PostsTab> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          post.authorName ?? 'IQRA Administration',
+                                          post.authorName ?? (AppVariant.isNoble ? 'Noble Administration' : 'IQRA Administration'),
                                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                                         ),
                                         Text(

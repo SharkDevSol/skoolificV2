@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_brand.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/config/app_variant.dart';
@@ -158,12 +159,12 @@ class SettingsTab extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(AppVariant.isBilal ? 'Bilal Admin Mobile' : 'IQRA Staff Mobile', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                            Text(AppVariant.isNoble ? 'Noble Admin Mobile' : (AppVariant.isBilal ? 'Bilal Admin Mobile' : 'IQRA Staff Mobile'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                             const SizedBox(height: 2),
                             const Text('Version 1.6.0 (Build 13)', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
                           ],
                         ),
-                        Image.asset('assets/images/logo.png', width: 32, height: 32),
+                        Image.asset(AppBrand.logo, width: 32, height: 32),
                       ],
                     ),
                   ),

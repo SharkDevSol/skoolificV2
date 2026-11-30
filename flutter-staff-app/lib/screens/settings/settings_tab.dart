@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_flavor.dart';
+import '../../core/config/app_brand.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/l10n/app_localizations.dart';
@@ -157,12 +159,12 @@ class SettingsTab extends StatelessWidget {
                         const Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('IQRA Staff Mobile', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                            Text('${kAppName} Mobile', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                             SizedBox(height: 2),
                             Text('Version 1.1.0 (Build 2)', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
                           ],
                         ),
-                        Image.asset('assets/images/logo.png', width: 32, height: 32),
+                        Image.asset(AppBrand.logo, width: 32, height: 32),
                       ],
                     ),
                   ),

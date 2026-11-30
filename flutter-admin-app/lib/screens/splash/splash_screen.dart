@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_brand.dart';
 import '../../core/config/app_variant.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/storage_service.dart';
@@ -55,7 +56,7 @@ class _SplashScreenState extends State<SplashScreen> {
                   ],
                 ),
                 child: Image.asset(
-                  'assets/images/logo.png',
+                  AppBrand.logo,
                   width: 80,
                   height: 80,
                 ),
@@ -72,7 +73,11 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                AppVariant.isBilal ? 'Bilal School Administration' : 'Teacher & Staff Portal',
+                AppVariant.isNoble
+                    ? 'Noble Academy Administration'
+                    : (AppVariant.isBilal
+                        ? 'Bilal School Administration'
+                        : 'Teacher & Staff Portal'),
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
