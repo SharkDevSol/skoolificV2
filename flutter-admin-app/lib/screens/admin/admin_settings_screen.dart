@@ -9,6 +9,35 @@ import '../login/login_screen.dart';
 class AdminSettingsScreen extends StatelessWidget {
   const AdminSettingsScreen({super.key});
 
+  Future<void> _sessionTimeoutDialog(
+      BuildContext context, AppProvider app) async {
+    const options = [5, 15, 30, 60, 120, 0];
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Auto logout'),
+        children: [
+          for (final m in options)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, m),
+              child: Row(children: [
+                Icon(
+                  app.sessionTimeoutMinutes == m
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  size: 20,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 10),
+                Text(m == 0 ? 'Never' : '$m minutes'),
+              ]),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) await app.setSessionTimeout(picked);
+  }
+
   String _roleLabel(String role) {
     final r = role.toLowerCase();
     if (r == 'super_admin' || r == 'admin') return 'Admin';
@@ -52,6 +81,16 @@ class AdminSettingsScreen extends StatelessWidget {
                 subtitle: Text(app.locale.languageCode.toUpperCase()),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _languageDialog(context, app),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.timer_outlined),
+                title: const Text('Auto logout'),
+                subtitle: Text(app.sessionTimeoutMinutes <= 0
+                    ? 'Never (not recommended)'
+                    : 'After ${app.sessionTimeoutMinutes} minutes without activity'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _sessionTimeoutDialog(context, app),
               ),
               const Divider(height: 1),
               ListTile(

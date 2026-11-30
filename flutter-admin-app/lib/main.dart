@@ -46,8 +46,9 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
 
-/// Logs the admin out after 1 hour without any touch, click, scroll or key press.
-/// Any interaction restarts the timer, so active users are never logged out.
+/// Logs the admin out after the timeout chosen in Admin Settings (default
+/// 30 minutes) without any touch, click, scroll or key press. Any interaction
+/// restarts the timer, so active users are never logged out.
 class InactivityGuard extends StatefulWidget {
   final Widget child;
   const InactivityGuard({super.key, required this.child});
@@ -57,17 +58,24 @@ class InactivityGuard extends StatefulWidget {
 }
 
 class _InactivityGuardState extends State<InactivityGuard> with WidgetsBindingObserver {
-  static const Duration _timeout = Duration(minutes: 30);
   Timer? _timer;
   DateTime _lastActivity = DateTime.now();
+  DateTime _lastPersisted = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime? _pausedAt;
   bool _loggingOut = false;
+
+  /// Minutes from Admin Settings. 0 means "never auto logout".
+  Duration? get _timeout {
+    final minutes = StorageService.sessionTimeoutMinutes;
+    return minutes <= 0 ? null : Duration(minutes: minutes);
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _lastActivity = DateTime.now();
+    _lastActivity = StorageService.lastActivityAt ?? DateTime.now();
+    _persistActivity();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _check());
     HardwareKeyboard.instance.addHandler(_onKey);
   }
@@ -87,17 +95,32 @@ class _InactivityGuardState extends State<InactivityGuard> with WidgetsBindingOb
 
   void _touch() {
     _lastActivity = DateTime.now();
+    _persistActivity();
+  }
+
+  /// Writes the activity timestamp at most every 20 seconds, so scrolling does
+  /// not hammer SharedPreferences on every frame.
+  void _persistActivity() {
+    final now = DateTime.now();
+    if (now.difference(_lastPersisted).inSeconds < 20) return;
+    _lastPersisted = now;
+    StorageService.touch(now);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
-      _pausedAt = DateTime.now();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _pausedAt ??= DateTime.now();
+      _persistActivity();
     } else if (state == AppLifecycleState.resumed) {
       final paused = _pausedAt;
       _pausedAt = null;
-      if (paused != null && DateTime.now().difference(paused) >= _timeout) {
+      final timeout = _timeout;
+      final idleFrom = paused ?? _lastActivity;
+      if (timeout != null && DateTime.now().difference(idleFrom) >= timeout) {
         _logout();
       } else {
         _touch();
@@ -107,7 +130,8 @@ class _InactivityGuardState extends State<InactivityGuard> with WidgetsBindingOb
 
   void _check() {
     if (_loggingOut) return;
-    if (DateTime.now().difference(_lastActivity) >= _timeout) {
+    final timeout = _timeout;
+    if (timeout != null && DateTime.now().difference(_lastActivity) >= timeout) {
       _logout();
     }
   }

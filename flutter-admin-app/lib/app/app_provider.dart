@@ -26,6 +26,7 @@ class AppProvider extends ChangeNotifier {
 
   ThemeMode themeMode = ThemeMode.light;
   Locale locale = const Locale('en');
+  int sessionTimeoutMinutes = 30;
 
   AppProvider() {
     _load();
@@ -51,8 +52,29 @@ class AppProvider extends ChangeNotifier {
       locale = Locale(savedLocale);
       AppLocalizations.currentLocale = locale;
 
+      // 2b. Auto-logout preference
+      sessionTimeoutMinutes = StorageService.sessionTimeoutMinutes;
+
       // 3. Session
       if (!StorageService.isLoggedIn) {
+        user = null;
+        profile = null;
+        loading = false;
+        notifyListeners();
+        return;
+      }
+
+      // An expired token or a session left idle longer than the configured
+      // timeout must not be restored. This used to restore any saved session
+      // on launch, so "auto logout" only worked while the process stayed alive.
+      final expired = _isTokenExpired(StorageService.token);
+      final lastActive = StorageService.lastActivityAt;
+      final timedOut = sessionTimeoutMinutes > 0 &&
+          lastActive != null &&
+          DateTime.now().difference(lastActive) >=
+              Duration(minutes: sessionTimeoutMinutes);
+      if (expired || timedOut) {
+        await StorageService.clear();
         user = null;
         profile = null;
         loading = false;
@@ -317,6 +339,31 @@ class AppProvider extends ChangeNotifier {
     // (this was the 4-5 minute login spinner).
     notifyListeners();
     unawaited(refreshData());
+  }
+
+  /// Reads the JWT `exp` claim without a network call.
+  bool _isTokenExpired(String? token) {
+    if (token == null || token.isEmpty) return false;
+    try {
+      final parts = token.split('.');
+      if (parts.length < 2) return false;
+      var payload = parts[1].replaceAll('-', '+').replaceAll('_', '/');
+      while (payload.length % 4 != 0) {
+        payload += '=';
+      }
+      final decoded = jsonDecode(utf8.decode(base64Url.decode(payload)));
+      if (decoded is Map && decoded['exp'] is num) {
+        final expMs = (decoded['exp'] as num).toInt() * 1000;
+        return DateTime.now().millisecondsSinceEpoch >= expMs;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<void> setSessionTimeout(int minutes) async {
+    sessionTimeoutMinutes = minutes < 0 ? 0 : minutes;
+    await StorageService.setSessionTimeoutMinutes(sessionTimeoutMinutes);
+    notifyListeners();
   }
 
   Future<void> logout() async {

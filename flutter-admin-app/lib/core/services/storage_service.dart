@@ -5,6 +5,8 @@ class StorageService {
   static const String _userKey = 'staffUser';
   static const String _profileKey = 'staffProfile';
   static const String _branchKey = 'branchCode';
+  static const String _lastActiveKey = 'lastActivityAt';
+  static const String _timeoutKey = 'sessionTimeoutMinutes';
 
   static late SharedPreferences _prefs;
 
@@ -23,6 +25,8 @@ class StorageService {
     await _prefs.setString(_profileKey, profile);
     await _prefs.setString('savedBranchCode', branchCode);
     await _prefs.setString(_branchKey, branchCode);
+    await _prefs.setInt(
+        _lastActiveKey, DateTime.now().millisecondsSinceEpoch);
   }
 
   static String? get token => _prefs.getString(_tokenKey);
@@ -79,11 +83,26 @@ class StorageService {
 
   static bool get isLoggedIn => token?.isNotEmpty ?? false;
 
+  /// Minutes of inactivity before the app logs itself out. 0 = never.
+  static int get sessionTimeoutMinutes => _prefs.getInt(_timeoutKey) ?? 30;
+
+  static Future<void> setSessionTimeoutMinutes(int minutes) async =>
+      _prefs.setInt(_timeoutKey, minutes < 0 ? 0 : minutes);
+
+  static DateTime? get lastActivityAt {
+    final ms = _prefs.getInt(_lastActiveKey);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  static Future<void> touch([DateTime? at]) async => _prefs.setInt(
+      _lastActiveKey, (at ?? DateTime.now()).millisecondsSinceEpoch);
+
   static Future<void> clear() async {
     await _prefs.remove(_tokenKey);
     await _prefs.remove(_userKey);
     await _prefs.remove(_profileKey);
     await _prefs.remove(_branchKey);
+    await _prefs.remove(_lastActiveKey);
   }
 
   static Future<void> clearAll() async {

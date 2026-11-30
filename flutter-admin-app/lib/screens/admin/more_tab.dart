@@ -50,7 +50,7 @@ class MoreTab extends StatelessWidget {
           _tile(context, Icons.event_note, tr(context, 'hr_leave'), 'Approve, reject and grant leave by date range', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const HrLeaveScreen()));
           }),
-        if (all || can('students'))
+        if (all || can('unpaid_reasons'))
           _tile(context, Icons.visibility_off_outlined, 'Unpaid Reasons', 'Keep unpaid students visible with a reason and expiry', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const UnpaidReasonsScreen()));
           }),
@@ -78,7 +78,7 @@ class MoreTab extends StatelessWidget {
           _tile(context, Icons.group_work, tr(context, 'subject_teacher'), 'Assign teachers to subject + class', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const SubjectTeacherAssignmentScreen()));
           }),
-        if (can('mark_list'))
+        if (can('subject_setup'))
           _tile(context, Icons.menu_book_outlined, 'Subject Setup', 'Add subjects and map them to classes', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const SubjectSetupScreen()));
           }),
