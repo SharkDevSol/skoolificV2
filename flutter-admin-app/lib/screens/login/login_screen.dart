@@ -257,7 +257,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: const Row(children: [
                                 Icon(Icons.school_rounded, color: AppColors.primary, size: 20),
                                 SizedBox(width: 8),
-                                Text('Bilal Admin', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.primary)),
+                                Text(AppVariant.appName, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.primary)),
                               ]),
                             ),
                             const SizedBox(height: 16),

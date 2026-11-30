@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/config/app_flavor.dart';
+import '../../core/config/app_brand.dart';
 import '../../core/utils/error_text.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/services/api_service.dart';
@@ -181,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       padding: const EdgeInsets.all(14),
                       child: Image.asset(
-                        'assets/images/skoolific.png',
+                        AppBrand.logo,
                         fit: BoxFit.contain,
                       ),
                     ),
