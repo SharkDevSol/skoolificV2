@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'brand.dart';
 import 'l10n.dart';
 import 'tab_handle.dart';
 import 'tabs/attendance_tab.dart';
@@ -418,7 +419,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'IQRA ${T.t('appName')}',
+                          '${appBrand} ${T.t('appName')}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

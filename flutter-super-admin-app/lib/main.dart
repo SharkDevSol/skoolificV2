@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'brand.dart';
 import 'l10n.dart';
 import 'login_page.dart';
 import 'shell.dart';
@@ -59,12 +60,14 @@ class _SuperAdminAppState extends State<SuperAdminApp> {
   }
 
   Future<void> _initPush() async {
+    // Noble has no Firebase Android app registered yet.
+    if (kNoble) return;
     try {
       await Firebase.initializeApp();
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission();
       FirebaseMessaging.onMessage.listen((message) {
-        final title = message.notification?.title ?? 'IQRA Super Admin';
+        final title = message.notification?.title ?? appTitle;
         final body = message.notification?.body ?? '';
         if (body.isEmpty) return;
         _snack('$title — $body');
@@ -113,7 +116,7 @@ class _SuperAdminAppState extends State<SuperAdminApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'IQRA Super Admin',
+      title: appTitle,
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messengerKey,
       theme: appTheme(false),

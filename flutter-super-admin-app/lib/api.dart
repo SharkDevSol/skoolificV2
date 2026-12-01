@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'brand.dart';
 
 class ApiResult {
   final int status;
@@ -33,7 +34,9 @@ class ApiResult {
 }
 
 class Api {
-  static const String base = 'https://iqra.skoolific.com/api';
+  static const String base = kNoble
+      ? 'https://noble.skoolific.com/api'
+      : 'https://iqra.skoolific.com/api';
   static String? token;
   static String? username;
   static String? fullName;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'brand.dart';
 import 'l10n.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -72,8 +73,12 @@ class _LoginPageState extends State<LoginPage> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: widget.dark
-                ? const [Color(0xFF170F0D), Color(0xFF2A1010), Color(0xFF170F0D)]
-                : const [Color(0xFF8B1A1A), Color(0xFFB21E23), Color(0xFF7E1418)],
+                ? (kNoble
+                    ? const [Color(0xFF0A1216), Color(0xFF0E2A31), Color(0xFF0A1216)]
+                    : const [Color(0xFF170F0D), Color(0xFF2A1010), Color(0xFF170F0D)])
+                : (kNoble
+                    ? const [Color(0xFF0A4E59), Color(0xFF0E6B7A), Color(0xFF073A42)]
+                    : const [Color(0xFF8B1A1A), Color(0xFFB21E23), Color(0xFF7E1418)]),
           ),
         ),
         child: SafeArea(
@@ -118,31 +123,41 @@ class _LoginPageState extends State<LoginPage> {
                               height: 58,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xFFF7941E), Color(0xFFFFB04D)],
+                                gradient: LinearGradient(
+                                  colors: kNoble
+                                      ? const [Color(0xFF0E6B7A), Color(0xFF0A4E59)]
+                                      : const [Color(0xFFF7941E), Color(0xFFFFB04D)],
                                 ),
                                 borderRadius: BorderRadius.circular(18),
-                                boxShadow: const [
+                                boxShadow: [
                                   BoxShadow(
-                                    color: Color(0x55F7941E),
+                                    color: (kNoble
+                                            ? const Color(0xFF0E6B7A)
+                                            : const Color(0xFFF7941E))
+                                        .withValues(alpha: 0.33),
                                     blurRadius: 16,
-                                    offset: Offset(0, 6),
+                                    offset: const Offset(0, 6),
                                   ),
                                 ],
                               ),
-                              child: const Text(
-                                'I',
-                                style: TextStyle(
-                                  color: Color(0xFF8B1A1A),
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
+                              child: kNoble
+                                  ? Padding(
+                                      padding: const EdgeInsets.all(7),
+                                      child: Image.asset(logoSchool),
+                                    )
+                                  : const Text(
+                                      'I',
+                                      style: TextStyle(
+                                        color: Color(0xFF8B1A1A),
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
                             ),
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'IQRA ${T.t('appName')}',
+                            '${appBrand} ${T.t('appName')}',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 21,

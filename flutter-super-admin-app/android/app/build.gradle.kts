@@ -3,7 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("dev.flutter.flutter-gradle-plugin")
-    id("com.google.gms.google-services")
+    id("com.google.gms.google-services") version "4.4.2" apply false
 }
 
 android {
@@ -22,6 +22,24 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    buildFeatures {
+        resValues = true
+    }
+
+    flavorDimensions += "school"
+    productFlavors {
+        create("iqra") {
+            dimension = "school"
+            applicationId = "com.skoolific.superadmin"
+            resValue("string", "app_name", "IQRA Super Admin")
+        }
+        create("noble") {
+            dimension = "school"
+            applicationId = "com.skoolific.noblesuperadmin"
+            resValue("string", "app_name", "Noble Super Admin")
+        }
     }
 
     signingConfigs {
@@ -66,4 +84,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// The Noble build has no Noble Firebase Android app yet, so it passes
+// -PnoFirebase=true and the Dart layer skips push.
+if (!project.hasProperty("noFirebase")) {
+    apply(plugin = "com.google.gms.google-services")
 }
