@@ -78,14 +78,20 @@ class ProfileTab extends StatelessWidget {
               Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFF7B2D26),
-                      Color(0xFF5A1E18),
-                      Color(0xFF3B120E),
-                    ],
+                    colors: AppVariant.isNoble
+                        ? [
+                            Color(0xFF0E6B7A),
+                            Color(0xFF0A4E59),
+                            Color(0xFF073A42),
+                          ]
+                        : [
+                            Color(0xFF7B2D26),
+                            Color(0xFF5A1E18),
+                            Color(0xFF3B120E),
+                          ],
                   ),
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [

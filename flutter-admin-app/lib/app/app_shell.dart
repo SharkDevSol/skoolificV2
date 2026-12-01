@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_theme.dart';
 import '../core/config/app_brand.dart';
+import '../core/config/app_variant.dart';
 import '../core/l10n/app_localizations.dart';
 import '../core/services/update_service.dart';
 import '../core/services/offline_service.dart';
@@ -418,7 +419,9 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: isDark
-                          ? [const Color(0xFF3A1613), const Color(0xFF1E0D0B)]
+                          ? (AppVariant.isNoble
+                              ? [const Color(0xFF0B2E36), const Color(0xFF08191E)]
+                              : [const Color(0xFF3A1613), const Color(0xFF1E0D0B)])
                           : [AppColors.primary, AppColors.primaryDark],
                     ),
                     borderRadius: BorderRadius.circular(50),

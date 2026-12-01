@@ -409,7 +409,9 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: isDark
-                          ? [const Color(0xFF3A1613), const Color(0xFF1E0D0B)]
+                          ? (kNoble
+                              ? [const Color(0xFF0B2E36), const Color(0xFF08191E)]
+                              : [const Color(0xFF3A1613), const Color(0xFF1E0D0B)])
                           : [AppColors.primary, AppColors.primaryDark],
                     ),
                     borderRadius: BorderRadius.circular(50),
