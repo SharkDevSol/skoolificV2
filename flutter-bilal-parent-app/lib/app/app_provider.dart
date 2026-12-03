@@ -136,6 +136,11 @@ class AppProvider extends ChangeNotifier {
                   'studentName': w.studentName,
                   'className': w.className,
                   'schoolId': w.schoolId,
+                  'classId': w.classId,
+                  'gender': w.gender,
+                  'age': w.age,
+                  'guardianName': w.guardianName,
+                  'imageUrl': w.imageUrl,
                 }).toList(),
               ));
             } catch (_) {}
@@ -330,6 +335,11 @@ class AppProvider extends ChangeNotifier {
           'studentName': ward.studentName,
           'className': ward.className,
           'schoolId': ward.schoolId,
+          'classId': ward.classId,
+          'gender': ward.gender,
+          'age': ward.age,
+          'guardianName': ward.guardianName,
+          'imageUrl': ward.imageUrl,
         }));
       } catch (_) {}
       notifyListeners();

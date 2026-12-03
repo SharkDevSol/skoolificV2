@@ -22,7 +22,7 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
   // FIX 3: real rank from server — {termNumber: {rank, rankDisplay, average}}
   Map<int, Map<String, dynamic>> _ranking = {};
   // Server-reported term count (Bilal = 4) — report card shows ALL terms
-  int _termCount = 2;
+  int _termCount = 4;
 
   @override
   void initState() {
@@ -88,13 +88,21 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
   Future<void> _fetchRanking(Ward? ward) async {
     final key = ward == null ? '' : '${ward.className ?? ''}|${ward.studentName}';
     _lastRankKey = key;
-    if (ward == null || (ward.className ?? '').isEmpty) {
+    // Fall back to the class on the student's marks when the cached Ward is
+    // missing className (old offline cache). Without this the Rank row stays
+    // empty because the ranking request is skipped.
+    var className = ward?.className ?? '';
+    if (ward != null && className.isEmpty) {
+      final mine = _marks.where((m) => m.ward == ward.studentName);
+      if (mine.isNotEmpty) className = mine.first.className;
+    }
+    if (ward == null || className.isEmpty) {
       if (mounted) setState(() { _ranking = {}; _rankTotal = null; });
       return;
     }
     if (mounted) setState(() { _ranking = {}; _rankTotal = null; });
     try {
-      final ranking = await ApiService().studentRanking(ward.className!, ward.studentName);
+      final ranking = await ApiService().studentRanking(className, ward.studentName);
       if (!mounted || _lastRankKey != key) return;
       setState(() {
         _ranking = ranking;
@@ -251,8 +259,34 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
   // total ranked students in the ward's class (server ranking size)
   int? _rankTotal;
 
+  /// The selected ward refreshed from the live wards list, with fallbacks for
+  /// old offline caches that only stored the name/class.
+  Ward _effectiveWard(AppProvider app, Ward base) {
+    Ward? fresh;
+    for (final w in app.wards) {
+      if (w.studentName == base.studentName) { fresh = w; break; }
+    }
+    var className = base.className;
+    if (className == null || className.isEmpty) {
+      final mine = _marks.where((m) => m.ward == base.studentName);
+      if (mine.isNotEmpty) className = mine.first.className;
+    }
+    if (className == null || className.isEmpty) className = fresh?.className;
+    return Ward(
+      schoolId: base.schoolId.isNotEmpty ? base.schoolId : (fresh?.schoolId ?? ''),
+      studentName: base.studentName,
+      className: className,
+      guardianName: base.guardianName ?? fresh?.guardianName,
+      classId: base.classId ?? fresh?.classId,
+      imageUrl: base.imageUrl ?? fresh?.imageUrl,
+      gender: base.gender ?? fresh?.gender,
+      age: base.age ?? fresh?.age,
+    );
+  }
+
   Widget _buildReportCardPreview(AppProvider app, ThemeData theme, bool isDark) {
-    final ward = app.selectedWard;
+    final rawWard = app.selectedWard;
+    final ward = rawWard == null ? null : _effectiveWard(app, rawWard);
     // 2.3: strictly the selected ward's marks
     final marks = _marks.where((m) => m.ward == ward?.studentName).toList();
     if (_loading) return ListView(padding: const EdgeInsets.all(16), children: const [SkeletonCard(height: 300)]);

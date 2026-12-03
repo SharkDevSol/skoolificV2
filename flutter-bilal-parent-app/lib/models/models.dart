@@ -136,7 +136,7 @@ class GuardianMarksResponse {
       wards: (data['wards'] as List?)?.map((w) => Ward.fromJson(w)).toList() ?? [],
       marks: (data['marks'] as List?)?.map((m) => Mark.fromJson(m)).toList() ?? [],
       subjects: (data['subjects'] as List?)?.map((s) => s.toString()).toList() ?? [],
-      termCount: data['termCount'] is int ? data['termCount'] : 1,
+      termCount: int.tryParse('${data['termCount']}') ?? 4,
     );
   }
 }
