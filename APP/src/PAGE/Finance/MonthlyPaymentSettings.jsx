@@ -10,6 +10,17 @@ const MonthlyPaymentSettings = () => {
   const [loading, setLoading] = useState(false);
   const [feeStructures, setFeeStructures] = useState([]);
   const [lateFeeRules, setLateFeeRules] = useState([]);
+  const [specificOverrides, setSpecificOverrides] = useState([]);
+  const [specificStudents, setSpecificStudents] = useState([]);
+  const [savingSpecific, setSavingSpecific] = useState(false);
+  const [editingSpecific, setEditingSpecific] = useState(null);
+  const [specificForm, setSpecificForm] = useState({
+    className: '',
+    schoolId: '',
+    studentName: '',
+    monthlyFee: '',
+    notes: ''
+  });
   const [availableClasses, setAvailableClasses] = useState([]);
   const [defaultAccount, setDefaultAccount] = useState(null);
   const [showAddClass, setShowAddClass] = useState(false);
@@ -103,6 +114,8 @@ const MonthlyPaymentSettings = () => {
       fetchFeeStructures();
     } else if (activeTab === 'latefees') {
       fetchLateFeeRules();
+    } else if (activeTab === 'specific') {
+      fetchSpecificOverrides();
     }
   }, [activeTab]);
 
@@ -185,8 +198,107 @@ const MonthlyPaymentSettings = () => {
     }
   };
 
-  const handleAddClass = async (e) => {
+  const fetchSpecificOverrides = async () => {
+    try {
+      const response = await api.get('/finance/student-fee-overrides');
+      setSpecificOverrides(response.data.data || []);
+    } catch (error) {
+      console.error('Error fetching specific payments:', error);
+      setSpecificOverrides([]);
+    }
+  };
+
+  const fetchSpecificStudents = async (className) => {
+    setSpecificStudents([]);
+    if (!className) return;
+    try {
+      const response = await api.get(`/finance/classes/${encodeURIComponent(className)}/students`);
+      setSpecificStudents(response.data.data || []);
+    } catch (error) {
+      console.error('Error fetching students for specific payment:', error);
+      setSpecificStudents([]);
+    }
+  };
+
+  const handleSpecificClassChange = async (className) => {
+    setSpecificForm((prev) => ({ ...prev, className, schoolId: '', studentName: '' }));
+    await fetchSpecificStudents(className);
+  };
+
+  const handleSpecificStudentChange = (schoolId) => {
+    const student = specificStudents.find((s) => String(s.schoolId) === String(schoolId));
+    setSpecificForm((prev) => ({
+      ...prev,
+      schoolId: String(schoolId),
+      studentName: student?.name || ''
+    }));
+  };
+
+  const resetSpecificForm = () => {
+    setEditingSpecific(null);
+    setSpecificStudents([]);
+    setSpecificForm({ className: '', schoolId: '', studentName: '', monthlyFee: '', notes: '' });
+  };
+
+  const handleEditSpecific = async (row) => {
+    setEditingSpecific(row);
+    setSpecificForm({
+      className: row.className,
+      schoolId: String(row.schoolId),
+      studentName: row.studentName,
+      monthlyFee: String(row.monthlyFee),
+      notes: row.notes || ''
+    });
+    await fetchSpecificStudents(row.className);
+  };
+
+  const handleDeleteSpecific = async (row) => {
+    if (!window.confirm(`Delete the specific payment for ${row.studentName}?`)) return;
+    try {
+      await api.delete(`/finance/student-fee-overrides/${row.id}`);
+      await fetchSpecificOverrides();
+      if (editingSpecific?.id === row.id) resetSpecificForm();
+    } catch (error) {
+      alert(error.response?.data?.message || error.message);
+    }
+  };
+
+  const handleSaveSpecific = async (e) => {
     e.preventDefault();
+    if (!specificForm.className || !specificForm.schoolId) {
+      alert('Select a class and a student');
+      return;
+    }
+    const fee = parseFloat(specificForm.monthlyFee);
+    if (!Number.isFinite(fee) || fee < 0) {
+      alert('Enter a valid monthly fee');
+      return;
+    }
+    setSavingSpecific(true);
+    try {
+      const body = {
+        schoolId: specificForm.schoolId,
+        className: specificForm.className,
+        studentName: specificForm.studentName,
+        monthlyFee: fee,
+        notes: specificForm.notes
+      };
+      if (editingSpecific) {
+        await api.put(`/finance/student-fee-overrides/${editingSpecific.id}`, body);
+      } else {
+        await api.post('/finance/student-fee-overrides', body);
+      }
+      await fetchSpecificOverrides();
+      resetSpecificForm();
+      alert('Specific payment saved. It will be used the next time invoices are generated.');
+    } catch (error) {
+      alert(error.response?.data?.message || error.message);
+    } finally {
+      setSavingSpecific(false);
+    }
+  };
+
+  const handleAddClass = async (e) => {    e.preventDefault();
     
     if (!defaultAccount) {
       alert(t('financeApp.pset2.noIncomeAccountAlert'));
@@ -667,6 +779,12 @@ const MonthlyPaymentSettings = () => {
           onClick={() => setActiveTab('latefees')}
         >
           {t('financeApp.pset.tabLateFees')}
+        </button>
+        <button
+          className={`${styles.tab} ${activeTab === 'specific' ? styles.activeTab : ''}`}
+          onClick={() => setActiveTab('specific')}
+        >
+          {t('financeApp.pset.tabSpecific', 'Specific Payment')}
         </button>
         <button
           className={`${styles.tab} ${activeTab === 'general' ? styles.activeTab : ''}`}
@@ -1278,6 +1396,132 @@ const MonthlyPaymentSettings = () => {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Specific Payment Tab */}
+      {activeTab === 'specific' && (
+        <div className={styles.tabContent}>
+          <h2>{t('financeApp.pset.specificTitle', 'Specific Payment')}</h2>
+
+          <div className={styles.settingsSection}>
+            <h3>{t('financeApp.pset.specificSubtitle', 'Give one student a different monthly fee')}</h3>
+            <p style={{ color: '#6b6f8d', fontSize: '0.9em', marginTop: 0 }}>
+              The override replaces the class monthly fee for this student only. Registration fees are not changed.
+              It is used when invoices are generated; existing invoices are not changed unless you regenerate them.
+            </p>
+            <form onSubmit={handleSaveSpecific}>
+              <div className={styles.formRow}>
+                <div className={styles.formGroup}>
+                  <label>{t('financeApp.pset.class', 'Class')} *</label>
+                  <select
+                    value={specificForm.className}
+                    onChange={(e) => handleSpecificClassChange(e.target.value)}
+                    required
+                  >
+                    <option value="">{t('financeApp.pset.selectClass', 'Select class')}</option>
+                    {availableClasses.map((cls) => (
+                      <option key={cls.value} value={cls.value}>{cls.label || cls.value}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className={styles.formGroup}>
+                  <label>{t('financeApp.pset.student', 'Student')} *</label>
+                  <select
+                    value={specificForm.schoolId}
+                    onChange={(e) => handleSpecificStudentChange(e.target.value)}
+                    required
+                    disabled={!specificForm.className}
+                  >
+                    <option value="">
+                      {specificForm.className
+                        ? t('financeApp.pset.selectStudent', 'Select student')
+                        : t('financeApp.pset.selectClassFirst', 'Select a class first')}
+                    </option>
+                    {specificStudents.map((student) => (
+                      <option key={student.schoolId} value={student.schoolId}>{student.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className={styles.formGroup}>
+                  <label>{t('financeApp.pset.monthlyFeeAmount', 'Monthly Fee Amount *')}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={specificForm.monthlyFee}
+                    onChange={(e) => setSpecificForm((prev) => ({ ...prev, monthlyFee: e.target.value }))}
+                    placeholder="e.g., 1500"
+                    required
+                  />
+                </div>
+              </div>
+              <div className={styles.formGroup}>
+                <label>{t('financeApp.pset.noteOptional', 'Note (optional)')}</label>
+                <input
+                  type="text"
+                  value={specificForm.notes}
+                  onChange={(e) => setSpecificForm((prev) => ({ ...prev, notes: e.target.value }))}
+                  placeholder="e.g., agreed with the admin"
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+                <button type="submit" className={styles.saveButton} disabled={savingSpecific}>
+                  {savingSpecific
+                    ? t('financeApp.pset.saving', 'Saving...')
+                    : editingSpecific
+                      ? t('financeApp.pset.updateSpecific', 'Update specific payment')
+                      : t('financeApp.pset.saveSpecific', 'Save specific payment')}
+                </button>
+                {editingSpecific && (
+                  <button type="button" className={styles.cancelButton} onClick={resetSpecificForm}>
+                    {t('financeApp.pset.cancel', 'Cancel')}
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <h3>{t('financeApp.pset.specificList', 'Specific payments')}</h3>
+          <div className={styles.tableContainer}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>{t('financeApp.pset.class', 'Class')}</th>
+                  <th>{t('financeApp.pset.student', 'Student')}</th>
+                  <th>{t('financeApp.pset.monthlyFee', 'Monthly Fee')}</th>
+                  <th>{t('financeApp.pset.note', 'Note')}</th>
+                  <th>{t('financeApp.pset.actions', 'Actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {specificOverrides.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', color: '#6b6f8d' }}>
+                      {t('financeApp.pset.noSpecific', 'No specific payments yet.')}
+                    </td>
+                  </tr>
+                ) : (
+                  specificOverrides.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.className}</td>
+                      <td>{row.studentName}</td>
+                      <td>{Number(row.monthlyFee).toLocaleString()} Birr</td>
+                      <td>{row.notes || '—'}</td>
+                      <td className={styles.tableActions}>
+                        <button className={styles.addButton} onClick={() => handleEditSpecific(row)}>
+                          {t('financeApp.pset.edit', 'Edit')}
+                        </button>
+                        <button className={styles.deleteButtonSmall} onClick={() => handleDeleteSpecific(row)}>
+                          {t('financeApp.pset.delete', 'Delete')}
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
