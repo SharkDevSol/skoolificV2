@@ -22,7 +22,7 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
   // FIX 3: real rank from server — {termNumber: {rank, rankDisplay, average}}
   Map<int, Map<String, dynamic>> _ranking = {};
   // Server-reported term count (Bilal = 4) — report card shows ALL terms
-  int _termCount = 2;
+  int _termCount = 4;
   // Report-card visibility set by the school (per student + term)
   bool _reportVisible = true;
   List<int>? _visibleTerms;
@@ -68,7 +68,10 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
           _loading = false;
         });
       }
-      final className = app.user!.className ?? '';
+      var className = app.user!.className ?? '';
+      if (className.isEmpty && _marks.isNotEmpty) {
+        className = _marks.first.className;
+      }
       if (className.isNotEmpty) {
         try {
           final ranking = await ApiService().studentRanking(className, app.user!.name);
@@ -212,6 +215,13 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
   // total ranked students in the ward's class (server ranking size)
   int? _rankTotal;
 
+  String _classNameFor(AppProvider app) {
+    final c = app.user?.className ?? '';
+    if (c.isNotEmpty) return c;
+    if (_marks.isNotEmpty) return _marks.first.className;
+    return '';
+  }
+
   Widget _buildReportCardPreview(AppProvider app, ThemeData theme, bool isDark) {
     final marks = _displayMarks;
     if (_loading) return ListView(padding: const EdgeInsets.all(16), children: const [SkeletonCard(height: 300)]);
@@ -252,7 +262,7 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
                       gender: app.user?.gender ?? '',
                       age: app.user?.age ?? '',
                       branch: app.user?.branchCode ?? '',
-                      className: app.user?.className ?? '',
+                      className: _classNameFor(app),
                       marks: marks,
                       ranking: _ranking,
                       rankTotal: _rankTotal,
@@ -299,7 +309,7 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
                         gender: app.user?.gender ?? '',
                         age: app.user?.age ?? '',
                         branch: app.user?.branchCode ?? '',
-                        className: app.user?.className ?? '',
+                        className: _classNameFor(app),
                         marks: marks,
                         ranking: _ranking,
                         rankTotal: _rankTotal,

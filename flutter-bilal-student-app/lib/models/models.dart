@@ -64,6 +64,7 @@
     String? phone,
     String? className,
     String? schoolId,
+    String? classId,
     String? gender,
     String? age,
   }) {
@@ -76,6 +77,7 @@
       phone: phone ?? this.phone,
       className: className ?? this.className,
       schoolId: schoolId ?? this.schoolId,
+      classId: classId ?? this.classId,
       gender: gender ?? this.gender,
       age: age ?? this.age,
     );
@@ -225,7 +227,7 @@ class GuardianMarksResponse {
       wards: (data['wards'] as List?)?.map((w) => Ward.fromJson(w)).toList() ?? [],
       marks: (data['marks'] as List?)?.map((m) => Mark.fromJson(m)).toList() ?? [],
       subjects: (data['subjects'] as List?)?.map((s) => s.toString()).toList() ?? [],
-      termCount: data['termCount'] is int ? data['termCount'] : 1,
+      termCount: int.tryParse('${data['termCount']}') ?? 4,
       reportVisible: visibility['visible'] != false && data['reportVisible'] != false,
       visibleTerms: rawTerms is List
           ? rawTerms.map((t) => _toInt(t)).where((t) => t > 0).toList()

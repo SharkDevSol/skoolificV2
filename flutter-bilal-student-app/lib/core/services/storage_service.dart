@@ -27,6 +27,10 @@ class StorageService {
   static String? get user => _prefs.getString(_userKey);
   static String? get branchCode => _prefs.getString(_branchKey);
 
+  static Future<void> saveUserJson(String json) async {
+    await _prefs.setString(_userKey, json);
+  }
+
   // 1.7: branch code that survives logout — for prefilling login
   static String? get savedBranchCode => _prefs.getString('savedBranchCode');
 

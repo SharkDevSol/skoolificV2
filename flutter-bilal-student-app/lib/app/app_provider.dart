@@ -111,11 +111,29 @@ class AppProvider extends ChangeNotifier {
         _loadCaches();
         final api = ApiService();
         final results = await Future.wait<Map<String, dynamic>?>([
+          api.studentProfile(user!.username).then((v) => <String, dynamic>{'profile': v}).catchError((_) => <String, dynamic>{}),
           api.studentMarks(user!.username).then((v) => <String, dynamic>{'marks': v}).catchError((_) => <String, dynamic>{}),
           api.guardianPosts(user!.schoolId).then((v) => <String, dynamic>{'posts': v}).catchError((_) => <String, dynamic>{}),
         ]);
+        // Refresh the student's own details (gender/age/class) so the report
+        // card is complete even when the cached login user was old.
         try {
-          final marksRes = results[0]?['marks'] as GuardianMarksResponse?;
+          final profile = results[0]?['profile'] as User?;
+          if (profile != null && profile.username.isNotEmpty) {
+            user = user!.copyWith(
+              name: profile.name.isNotEmpty ? profile.name : user!.name,
+              className: profile.className ?? user!.className,
+              schoolId: profile.schoolId ?? user!.schoolId,
+              classId: profile.classId ?? user!.classId,
+              gender: profile.gender ?? user!.gender,
+              age: profile.age ?? user!.age,
+            );
+            await StorageService.saveUserJson(jsonEncode(user!.toJson()));
+            notifyListeners();
+          }
+        } catch (_) {}
+        try {
+          final marksRes = results[1]?['marks'] as GuardianMarksResponse?;
           if (marksRes != null) {
             marks = marksRes.marks;
             _marksCache.clear();
@@ -125,7 +143,7 @@ class AppProvider extends ChangeNotifier {
         } catch (_) {}
         notifyListeners();
         try {
-          final postsRes = results[1]?['posts'] as List<Post>?;
+          final postsRes = results[2]?['posts'] as List<Post>?;
           if (postsRes != null) {
             _allPosts = postsRes;
             _saveCache('posts', _allPosts);
@@ -147,6 +165,20 @@ class AppProvider extends ChangeNotifier {
   Future<void> silentRefresh() async {
     if (user == null || user!.username.isEmpty) return;
     try {
+      try {
+        final profile = await ApiService().studentProfile(user!.username);
+        if (profile.username.isNotEmpty) {
+          user = user!.copyWith(
+            name: profile.name.isNotEmpty ? profile.name : user!.name,
+            className: profile.className ?? user!.className,
+            schoolId: profile.schoolId ?? user!.schoolId,
+            classId: profile.classId ?? user!.classId,
+            gender: profile.gender ?? user!.gender,
+            age: profile.age ?? user!.age,
+          );
+          await StorageService.saveUserJson(jsonEncode(user!.toJson()));
+        }
+      } catch (_) {}
       try {
         final marksRes = await ApiService().studentMarks(user!.username);
         marks = marksRes.marks;
