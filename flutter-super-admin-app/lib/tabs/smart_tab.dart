@@ -538,7 +538,15 @@ class _SmartTabState extends State<SmartTab> {
         ],
         if (days.isNotEmpty) ...[
           const SectionTitle('Class trend'),
-          CardBox(child: _trend(days, c)),
+          CardBox(
+            child: Column(
+              children: [
+                _legend(c),
+                const SizedBox(height: 8),
+                _trend(days, c),
+              ],
+            ),
+          ),
         ],
         if (flagged.isNotEmpty) ...[
           SectionTitle('Follow-up needed', trailing: '${flagged.length}'),
@@ -637,6 +645,35 @@ class _SmartTabState extends State<SmartTab> {
         }),
       ],
     ];
+  }
+
+  Widget _legend(AppColors c) {
+    Widget item(String label, Color color) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                    color: color, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(width: 4),
+            Text(label,
+                style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: c.muted)),
+          ],
+        );
+    return Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      children: [
+        item('Present', const Color(0xFF2E7D32)),
+        item('Absent', const Color(0xFFD32F2F)),
+        item('Late', const Color(0xFFE8872B)),
+        item('Permission', const Color(0xFF1565C0)),
+      ],
+    );
   }
 
   Widget _filterPill(AppColors c, String label, int value, int count) {
