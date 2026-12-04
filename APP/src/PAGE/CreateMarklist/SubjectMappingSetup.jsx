@@ -52,7 +52,6 @@ const SubjectConfiguration = ({ onSubjectsConfigured }) => {
         setNewSubjectName('');
         setMessage('Subject added!');
         fetchSubjects();
-        if (onSubjectsConfigured) onSubjectsConfigured();
       } else {
         setMessage(data.error || 'Failed to add subject');
       }
@@ -142,7 +141,6 @@ const SubjectConfiguration = ({ onSubjectsConfigured }) => {
                       if (delRes.ok) {
                         setMessage(`${name} removed — click again to re-add.`);
                         fetchSubjects();
-                        if (onSubjectsConfigured) onSubjectsConfigured();
                       }
                     } else {
                       const res = await fetch(`${API_BASE_URL}/mark-list/add-subject`, {
@@ -153,7 +151,6 @@ const SubjectConfiguration = ({ onSubjectsConfigured }) => {
                       if (res.ok) {
                         setMessage(`${name} added!`);
                         fetchSubjects();
-                        if (onSubjectsConfigured) onSubjectsConfigured();
                       }
                     }
                   } catch {}
