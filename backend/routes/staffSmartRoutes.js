@@ -1,0 +1,627 @@
+const express = require('express');
+const router = express.Router();
+const pool = require('../config/db');
+const { authenticateWithBranch } = require('../middleware/branchAuth');
+
+/* ------------------------------------------------------------------ helpers */
+
+function safeClass(name) {
+  const v = String(name || '').trim();
+  if (!/^[A-Za-z0-9_]+$/.test(v)) throw new Error('Invalid class name');
+  return v;
+}
+
+function parseDate(v, fallback) {
+  const d = v ? new Date(String(v) + 'T00:00:00') : fallback;
+  return Number.isNaN(d.getTime()) ? fallback : d;
+}
+
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function normStatus(v) {
+  const s = String(v || '').trim().toUpperCase();
+  if (!s) return null;
+  if (s === 'P' || s === 'PRESENT') return 'present';
+  if (s === 'A' || s === 'ABSENT') return 'absent';
+  if (s === 'L' || s === 'LATE') return 'late';
+  if (s === 'E' || s === 'PE' || s === 'PERMISSION' || s === 'LEAVE' || s === 'EXCUSED') return 'permission';
+  return null;
+}
+
+/* --------------------------------------------------------------- attendance */
+
+router.get('/attendance', authenticateWithBranch, async (req, res) => {
+  try {
+    const className = safeClass(req.query.className);
+    const to = parseDate(req.query.to, new Date());
+    const defaultFrom = new Date(to);
+    defaultFrom.setDate(defaultFrom.getDate() - 29);
+    const from = parseDate(req.query.from, defaultFrom);
+    if (from > to) return res.status(400).json({ error: 'from must be before to' });
+
+    const db = req.branchPool || pool;
+    const schema = `class_${className}_weekly_attendance`;
+    const tables = (await db.query(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_name LIKE 'week_%'`,
+      [schema]
+    )).rows.map(r => r.table_name);
+
+    const dayNames = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    const students = new Map();
+    const dayTotals = new Map();
+    const weekTotals = new Map();
+
+    const getStudent = (schoolId, name, classId) => {
+      const key = String(schoolId || name);
+      if (!students.has(key)) {
+        students.set(key, {
+          schoolId: String(schoolId || ''),
+          classId: classId ? String(classId) : '',
+          name: String(name || ''),
+          present: 0,
+          absent: 0,
+          late: 0,
+          permission: 0,
+          records: [],
+          longestAbsent: 0,
+          longestLate: 0,
+          longestPermission: 0,
+        });
+      }
+      return students.get(key);
+    };
+
+    for (const table of tables) {
+      const m = table.match(/^week_(\d{4})_(\d{2})_(\d{2})$/);
+      if (!m) continue;
+      const weekStart = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      if (Number.isNaN(weekStart.getTime())) continue;
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      if (weekEnd < from || weekStart > to) continue;
+
+      const rows = (await db.query(`SELECT * FROM "${schema}"."${table}"`)).rows;
+      const weekKey = ymd(weekStart);
+      if (!weekTotals.has(weekKey)) {
+        weekTotals.set(weekKey, { start: weekKey, end: ymd(weekEnd), present: 0, absent: 0, late: 0, permission: 0 });
+      }
+      const wk = weekTotals.get(weekKey);
+
+      for (const row of rows) {
+        const student = getStudent(row.school_id, row.student_name, row.class_id);
+        for (let i = 0; i < 7; i++) {
+          const date = new Date(weekStart);
+          date.setDate(date.getDate() + i);
+          if (date < from || date > to) continue;
+          const status = normStatus(row[dayNames[i]]);
+          if (!status) continue;
+          const key = ymd(date);
+          student.records.push({ date: key, status });
+          student[status]++;
+          if (!dayTotals.has(key)) dayTotals.set(key, { date: key, present: 0, absent: 0, late: 0, permission: 0 });
+          dayTotals.get(key)[status]++;
+          wk[status]++;
+        }
+      }
+    }
+
+    const studentList = [...students.values()].map(s => {
+      s.records.sort((a, b) => a.date.localeCompare(b.date));
+      let curAbsent = 0, curLate = 0, curPerm = 0;
+      for (const r of s.records) {
+        if (r.status === 'absent') curAbsent++; else curAbsent = 0;
+        if (r.status === 'late') curLate++; else curLate = 0;
+        if (r.status === 'permission') curPerm++; else curPerm = 0;
+        s.longestAbsent = Math.max(s.longestAbsent, curAbsent);
+        s.longestLate = Math.max(s.longestLate, curLate);
+        s.longestPermission = Math.max(s.longestPermission, curPerm);
+      }
+      s.flags = [];
+      if (s.longestAbsent >= 3) s.flags.push(`${s.longestAbsent} consecutive absences`);
+      if (s.longestLate >= 3) s.flags.push(`${s.longestLate} consecutive late days`);
+      if (s.longestPermission >= 3) s.flags.push(`${s.longestPermission} consecutive permissions`);
+      s.totalMarked = s.present + s.absent + s.late + s.permission;
+      s.attendanceRate = s.totalMarked ? (s.present / s.totalMarked) * 100 : 0;
+      return s;
+    }).sort((a, b) => a.name.localeCompare(b.name));
+
+    const totals = { present: 0, absent: 0, late: 0, permission: 0 };
+    for (const s of studentList) {
+      totals.present += s.present;
+      totals.absent += s.absent;
+      totals.late += s.late;
+      totals.permission += s.permission;
+    }
+    const days = [...dayTotals.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const weeks = [...weekTotals.values()].sort((a, b) => a.start.localeCompare(b.start));
+
+    res.json({
+      className,
+      from: ymd(from),
+      to: ymd(to),
+      totals: { ...totals, students: studentList.length },
+      days,
+      weeks,
+      students: studentList,
+    });
+  } catch (error) {
+    console.error('Smart attendance report error:', error);
+    res.status(500).json({ error: 'Failed to build attendance report', details: error.message });
+  }
+});
+
+/* --------------------------------------------------------------- marks report */
+
+const SUBJECT_SCHEMA_ALIASES = {
+  tarbiya: ['subject_tarbiya_schema', 'subject_terbiya_schema', 'subject_tarbia_schema'],
+  terbiya: ['subject_terbiya_schema', 'subject_tarbiya_schema', 'subject_tarbia_schema'],
+  tarbia: ['subject_tarbia_schema', 'subject_tarbiya_schema', 'subject_terbiya_schema'],
+  tarbiyah: ['subject_tarbiya_schema', 'subject_terbiya_schema', 'subject_tarbia_schema'],
+  somali: ['subject_somali_schema', 'subject_soomali_schema'],
+  soomali: ['subject_soomali_schema', 'subject_somali_schema'],
+  g_s: ['subject_g_s_schema', 'subject_g_science_schema'],
+  g_science: ['subject_g_science_schema', 'subject_g_s_schema'],
+  general_science: ['subject_g_science_schema', 'subject_g_s_schema'],
+  social: ['subject_social_schema', 'subject_s_science_schema'],
+  s_science: ['subject_s_science_schema', 'subject_social_schema'],
+  social_science: ['subject_s_science_schema', 'subject_social_schema'],
+};
+
+function cleanKey(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF\u1200-\u137F]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function subjectSchemaBase(subjectName) {
+  return `subject_${cleanKey(subjectName)}_schema`;
+}
+
+async function resolveSubjectSchema(db, subjectName) {
+  const base = subjectSchemaBase(subjectName);
+  const key = cleanKey(subjectName);
+  const candidates = [base, ...(SUBJECT_SCHEMA_ALIASES[key] || [])];
+  try {
+    const found = await db.query(
+      'SELECT schema_name FROM information_schema.schemata WHERE schema_name = ANY($1)',
+      [candidates]
+    );
+    for (const candidate of candidates) {
+      if (found.rows.some(r => r.schema_name === candidate)) return candidate;
+    }
+    const fuzzy = await db.query(
+      'SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE $1 LIMIT 1',
+      [`%${key}%`]
+    );
+    if (fuzzy.rows.length) return fuzzy.rows[0].schema_name;
+  } catch (_) {}
+  return base;
+}
+
+function buildMarkColumnMap(columns) {
+  const map = new Map();
+  for (const column of columns) {
+    const key = cleanKey(column);
+    map.set(key, column);
+    map.set(key.replace(/_/g, ''), column);
+  }
+  return map;
+}
+
+function pickMarkColumn(map, name) {
+  const key = cleanKey(name);
+  return map.get(key) || map.get(key.replace(/_/g, '')) || null;
+}
+
+function gradeForTotal(total) {
+  if (total >= 85) return 'Very Good';
+  if (total >= 75) return 'Good';
+  if (total >= 60) return 'Not Bad';
+  if (total > 0) return 'Poor';
+  return 'Call parent';
+}
+
+async function markAssignmentReport(db, subjectName, className, termNumber) {
+  const schema = await resolveSubjectSchema(db, subjectName);
+  const tableName = `${String(className).toLowerCase()}_term_${termNumber}`;
+  const exists = await db.query(
+    'SELECT 1 FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2 LIMIT 1',
+    [schema, tableName]
+  );
+  if (!exists.rows.length) {
+    return { subjectName, className, termNumber, exists: false, components: [], students: [], stats: null };
+  }
+
+  let markComponents = [];
+  let passThreshold = 50;
+  try {
+    const config = await db.query(
+      `SELECT mark_components, pass_threshold FROM "${schema}".form_config
+        WHERE LOWER(class_name) = LOWER($1) AND term_number = $2 LIMIT 1`,
+      [className, termNumber]
+    );
+    if (config.rows.length) {
+      const raw = config.rows[0].mark_components;
+      markComponents = Array.isArray(raw) ? raw : (typeof raw === 'string' ? JSON.parse(raw) : []);
+      passThreshold = Number(config.rows[0].pass_threshold) || 50;
+    }
+  } catch (_) {}
+
+  const columnRows = await db.query(
+    'SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2',
+    [schema, tableName]
+  );
+  const actualColumns = columnRows.rows.map(r => r.column_name);
+  const columnMap = buildMarkColumnMap(actualColumns);
+
+  const ignored = new Set(['id', 'student_name', 'age', 'gender', 'total', 'pass_status',
+    'is_locked', 'locked_at', 'locked_by', 'created_at', 'updated_at', 'school_id', 'class_id', 'roll_number']);
+  if (!markComponents.length) {
+    const detected = actualColumns.filter(c => !ignored.has(c));
+    const perPiece = detected.length ? Math.floor(100 / detected.length) : 0;
+    const remainder = 100 - perPiece * detected.length;
+    markComponents = detected.map((name, index) => ({
+      name,
+      percentage: index === detected.length - 1 ? perPiece + remainder : perPiece,
+    }));
+  }
+
+  const components = markComponents.map((component, index) => ({
+    name: component.name || component.component_name || `Component ${index + 1}`,
+    max: Number(component.percentage ?? component.max ?? 0),
+    column: pickMarkColumn(columnMap, component.name || component.component_name || ''),
+  }));
+
+  const rows = (await db.query(`SELECT * FROM "${schema}"."${tableName}"`)).rows;
+  const students = [];
+
+  for (const row of rows) {
+    const name = String(row.student_name || '').trim();
+    if (!name) continue;
+    const scores = components.map(component => {
+      const raw = component.column ? row[component.column] : 0;
+      const value = Number(raw) || 0;
+      const max = component.max || 0;
+      return {
+        name: component.name,
+        value,
+        max,
+        percentage: max ? (value / max) * 100 : 0,
+        low: max > 0 && value < max * 0.5,
+      };
+    });
+    const rawTotal = Number(row.total);
+    const total = Number.isFinite(rawTotal) ? Math.min(rawTotal, 100) : scores.reduce((sum, s) => sum + s.value, 0);
+    const marked = total > 0 || scores.some(s => s.value > 0);
+    const lowComponents = marked ? scores.filter(s => s.low).map(s => s.name) : [];
+    const weakest = scores.length
+      ? scores.reduce((worst, s) => (s.percentage < worst.percentage ? s : worst), scores[0])
+      : null;
+    students.push({
+      studentName: name,
+      schoolId: row.school_id !== undefined && row.school_id !== null ? String(row.school_id) : '',
+      classId: row.class_id !== undefined && row.class_id !== null ? String(row.class_id) : '',
+      total,
+      marked,
+      passStatus: row.pass_status || (total >= passThreshold ? 'Pass' : 'Fail'),
+      grade: marked ? gradeForTotal(total) : '',
+      lowComponents,
+      weakestComponent: weakest && marked ? weakest.name : '',
+      scores,
+    });
+  }
+
+  const markedStudents = students.filter(s => s.marked);
+  const componentStats = components.map((component, index) => {
+    const values = markedStudents.map(s => s.scores[index]);
+    const count = values.length;
+    const average = count ? values.reduce((sum, v) => sum + v.value, 0) / count : 0;
+    const highest = count ? Math.max(...values.map(v => v.value)) : 0;
+    const lowest = count ? Math.min(...values.map(v => v.value)) : 0;
+    const rate = component.max ? (average / component.max) * 100 : 0;
+    const lowCount = values.filter(v => component.max > 0 && v.value < component.max * 0.5).length;
+    return {
+      name: component.name,
+      max: component.max,
+      average: Number(average.toFixed(2)),
+      highest,
+      lowest,
+      rate: Number(rate.toFixed(1)),
+      lowCount,
+      low: rate < 50,
+    };
+  });
+
+  const totals = markedStudents.map(s => s.total);
+  const passCount = markedStudents.filter(s => s.passStatus === 'Pass').length;
+  const stats = {
+    students: students.length,
+    marked: markedStudents.length,
+    unmarked: students.length - markedStudents.length,
+    average: totals.length ? Number((totals.reduce((sum, v) => sum + v, 0) / totals.length).toFixed(2)) : 0,
+    highest: totals.length ? Math.max(...totals) : 0,
+    lowest: totals.length ? Math.min(...totals) : 0,
+    passCount,
+    failCount: markedStudents.length - passCount,
+    passRate: markedStudents.length ? Number(((passCount / markedStudents.length) * 100).toFixed(1)) : 0,
+    passThreshold,
+    lowComponents: componentStats.filter(c => c.low).map(c => c.name),
+    lowStudents: markedStudents.filter(s => s.total < passThreshold).length,
+  };
+
+  return {
+    subjectName,
+    className,
+    termNumber,
+    exists: true,
+    passThreshold,
+    components: componentStats,
+    students,
+    stats,
+  };
+}
+
+function parseSubjectClass(value) {
+  const match = String(value || '').match(/^(.+) Class (.+)$/);
+  if (!match) return null;
+  return { subjectName: match[1].trim(), className: match[2].trim() };
+}
+
+router.get('/marks', authenticateWithBranch, async (req, res) => {
+  try {
+    const db = req.branchPool || pool;
+    const className = req.query.className ? safeClass(req.query.className) : '';
+    const subjectName = String(req.query.subjectName || '').trim();
+    const termNumber = parseInt(req.query.termNumber, 10);
+    const teacher = String(req.query.teacher || '').trim();
+
+    const targets = [];
+    if (subjectName && className && Number.isFinite(termNumber)) {
+      targets.push({ subjectName, className, termNumber });
+    } else if (teacher) {
+      const assignments = await db.query(
+        'SELECT subject_class FROM subjects_of_school_schema.teachers_subjects WHERE LOWER(TRIM(teacher_name)) = LOWER(TRIM($1))',
+        [teacher]
+      );
+      let termCount = 1;
+      try {
+        const cfg = await db.query('SELECT term_count FROM subjects_of_school_schema.school_config WHERE id = 1');
+        termCount = Number(cfg.rows[0]?.term_count) || 1;
+      } catch (_) {}
+      for (const row of assignments.rows) {
+        const parsed = parseSubjectClass(row.subject_class);
+        if (!parsed) continue;
+        if (Number.isFinite(termNumber)) {
+          targets.push({ ...parsed, termNumber });
+        } else {
+          for (let term = 1; term <= termCount; term++) targets.push({ ...parsed, termNumber: term });
+        }
+      }
+    } else {
+      return res.status(400).json({ error: 'className, subjectName and termNumber are required' });
+    }
+
+    const reports = [];
+    for (const target of targets) {
+      try {
+        reports.push(await markAssignmentReport(db, target.subjectName, target.className, target.termNumber));
+      } catch (error) {
+        reports.push({ ...target, exists: false, error: error.message, components: [], students: [], stats: null });
+      }
+    }
+    res.json({ assignments: reports });
+  } catch (error) {
+    console.error('Marks report error:', error);
+    res.status(500).json({ error: 'Failed to build marks report', details: error.message });
+  }
+});
+
+/* ----------------------------------------------------------------- homework */
+
+async function ensureHomeworkTables() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS homework (
+      id SERIAL PRIMARY KEY,
+      teacher_name TEXT,
+      class_name TEXT NOT NULL,
+      subject_name TEXT NOT NULL,
+      title TEXT NOT NULL,
+      max_score NUMERIC(6,2) NOT NULL,
+      image_data TEXT,
+      homework_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS homework_scores (
+      id SERIAL PRIMARY KEY,
+      homework_id INTEGER NOT NULL REFERENCES homework(id) ON DELETE CASCADE,
+      school_id TEXT NOT NULL,
+      student_name TEXT NOT NULL,
+      score NUMERIC(6,2) NOT NULL,
+      score_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (homework_id, school_id)
+    )
+  `);
+}
+
+function gradeFor(score, max) {
+  if (!max) return '';
+  const p = (Number(score) / Number(max)) * 100;
+  if (p >= 85) return 'Very Good';
+  if (p >= 75) return 'Good';
+  if (p >= 60) return 'Not Bad';
+  if (p > 0) return 'Poor';
+  return 'Call parent';
+}
+
+async function getHomeworkWithScores(id) {
+  const hw = await pool.query('SELECT * FROM homework WHERE id = $1', [id]);
+  if (!hw.rows.length) return null;
+  const scores = await pool.query(
+    'SELECT * FROM homework_scores WHERE homework_id = $1 ORDER BY score_date DESC, id DESC',
+    [id]
+  );
+  const h = hw.rows[0];
+  const mapped = scores.rows.map(s => ({
+    ...s,
+    percentage: h.max_score ? (Number(s.score) / Number(h.max_score)) * 100 : 0,
+    grade: gradeFor(s.score, h.max_score),
+  }));
+  return { ...h, percentage: 0, scores: mapped };
+}
+
+router.get('/homework', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    const teacher = String(req.query.teacher || '').trim();
+    const className = String(req.query.className || '').trim();
+    const subjectName = String(req.query.subjectName || '').trim();
+    const from = req.query.from ? String(req.query.from) : '';
+    const to = req.query.to ? String(req.query.to) : '';
+    const db = req.branchPool || pool;
+    const conditions = [];
+    const params = [];
+    if (teacher) {
+      params.push(teacher);
+      conditions.push(`LOWER(h.teacher_name) = LOWER($${params.length})`);
+    }
+    if (className) {
+      params.push(className);
+      conditions.push(`LOWER(h.class_name) = LOWER($${params.length})`);
+    }
+    if (subjectName) {
+      params.push(subjectName);
+      conditions.push(`LOWER(h.subject_name) = LOWER($${params.length})`);
+    }
+    if (from) {
+      params.push(from);
+      conditions.push(`h.homework_date >= $${params.length}::date`);
+    }
+    if (to) {
+      params.push(to);
+      conditions.push(`h.homework_date <= $${params.length}::date`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const rows = await db.query(
+      `SELECT h.*,
+              COUNT(s.id)::int AS score_count,
+              COALESCE(ROUND(AVG(s.score), 2), 0) AS average_score,
+              COALESCE(SUM(CASE WHEN s.score = 0 THEN 1 ELSE 0 END), 0)::int AS zero_count,
+              COALESCE(SUM(CASE WHEN s.score > 0 AND s.score < (h.max_score * 0.5) THEN 1 ELSE 0 END), 0)::int AS low_count
+         FROM homework h
+         LEFT JOIN homework_scores s ON s.homework_id = h.id
+        ${where}
+        GROUP BY h.id
+        ORDER BY h.homework_date DESC, h.id DESC`,
+      params
+    );
+    res.json({ data: rows.rows });
+  } catch (error) {
+    console.error('Homework list error:', error);
+    res.status(500).json({ error: 'Failed to load homework', details: error.message });
+  }
+});
+
+router.post('/homework', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    const { teacherName, className, subjectName, title, maxScore, image, date } = req.body;
+    const max = parseFloat(maxScore);
+    if (!className || !subjectName || !title || !Number.isFinite(max) || max <= 0 || max > 50) {
+      return res.status(400).json({ error: 'Class, subject, title and a max score between 1 and 50 are required' });
+    }
+    if (image && String(image).length > 4 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Image is too large (max about 3 MB)' });
+    }
+    const db = req.branchPool || pool;
+    const hwDate = date ? String(date) : ymd(new Date());
+    const result = await db.query(
+      `INSERT INTO homework (teacher_name, class_name, subject_name, title, max_score, image_data, homework_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [teacherName || null, className, subjectName, title, max, image || null, hwDate]
+    );
+    res.status(201).json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Homework create error:', error);
+    res.status(500).json({ error: 'Failed to save homework', details: error.message });
+  }
+});
+
+router.get('/homework/class/:className', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    const className = safeClass(req.params.className);
+    const db = req.branchPool || pool;
+    const rows = await db.query(
+      `SELECT h.*, COUNT(s.id)::int AS score_count
+         FROM homework h LEFT JOIN homework_scores s ON s.homework_id = h.id
+        WHERE h.class_name = $1
+        GROUP BY h.id ORDER BY h.homework_date DESC, h.id DESC`,
+      [className]
+    );
+    res.json({ data: rows.rows });
+  } catch (error) {
+    console.error('Homework class list error:', error);
+    res.status(500).json({ error: 'Failed to load homework', details: error.message });
+  }
+});
+
+router.get('/homework/:id', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    const data = await getHomeworkWithScores(req.params.id);
+    if (!data) return res.status(404).json({ error: 'Homework not found' });
+    res.json({ data });
+  } catch (error) {
+    console.error('Homework detail error:', error);
+    res.status(500).json({ error: 'Failed to load homework', details: error.message });
+  }
+});
+
+router.post('/homework/:id/score', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    const hw = await pool.query('SELECT * FROM homework WHERE id = $1', [req.params.id]);
+    if (!hw.rows.length) return res.status(404).json({ error: 'Homework not found' });
+    const { schoolId, studentName, score, date } = req.body;
+    const value = parseFloat(score);
+    if (!schoolId || !studentName || !Number.isFinite(value) || value < 0 || value > Number(hw.rows[0].max_score)) {
+      return res.status(400).json({ error: `Score must be between 0 and ${hw.rows[0].max_score}` });
+    }
+    const scoreDate = date ? String(date) : ymd(new Date());
+    const db = req.branchPool || pool;
+    const result = await db.query(
+      `INSERT INTO homework_scores (homework_id, school_id, student_name, score, score_date)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (homework_id, school_id)
+       DO UPDATE SET student_name = EXCLUDED.student_name, score = EXCLUDED.score, score_date = EXCLUDED.score_date, updated_at = NOW()
+       RETURNING *`,
+      [req.params.id, String(schoolId), studentName, value, scoreDate]
+    );
+    res.json({ data: result.rows[0], grade: gradeFor(value, hw.rows[0].max_score) });
+  } catch (error) {
+    console.error('Homework score error:', error);
+    res.status(500).json({ error: 'Failed to save score', details: error.message });
+  }
+});
+
+router.delete('/homework/:id', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    await pool.query('DELETE FROM homework WHERE id = $1', [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Homework delete error:', error);
+    res.status(500).json({ error: 'Failed to delete homework', details: error.message });
+  }
+});
+
+module.exports = router;

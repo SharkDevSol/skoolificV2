@@ -1,7 +1,7 @@
 name: skoolific_admin
 description: "IQRA Admin - school administration app (Flutter)"
 publish_to: 'none'
-version: 1.6.1+14
+version: 1.6.2+15
 
 environment:
   sdk: ^3.4.0

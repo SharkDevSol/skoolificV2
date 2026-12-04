@@ -197,6 +197,7 @@ const AcademicReport = lazy(() => import("./PAGE/Reports/AcademicReport"));
 const AttendanceReport = lazy(() => import("./PAGE/Reports/AttendanceReport"));
 const BehaviorReport = lazy(() => import("./PAGE/Reports/BehaviorReport"));
 const EvaluationsReport = lazy(() => import("./PAGE/Reports/EvaluationsReport"));
+const SmartReport = lazy(() => import("./PAGE/Reports/SmartReport"));
 
 // Faults Page
 const FaultsPage = lazy(() => import("./PAGE/Faults/FaultsPage"));
@@ -302,6 +303,7 @@ function App() {
               <Route path="reports/staff" element={<LazyRoute component={StaffReport} />} />
               <Route path="reports/academic" element={<LazyRoute component={AcademicReport} />} />
               <Route path="reports/attendance" element={<LazyRoute component={AttendanceReport} />} />
+              <Route path="reports/smart-report" element={<LazyRoute component={SmartReport} />} />
               <Route path="reports/behavior" element={<LazyRoute component={BehaviorReport} />} />
               <Route path="reports/evaluations" element={<LazyRoute component={EvaluationsReport} />} />
               

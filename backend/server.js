@@ -438,6 +438,8 @@ app.use('/api/attendance', attendanceRoutes);
 app.use('/api/view-attendance', viewStudentAttendanceRoutes);
 app.use('/api/faults', studentFaultsRoutes);
 app.use('/api/mark-list', markListRoutes);
+const staffSmartRoutes = require('./routes/staffSmartRoutes');
+app.use('/api/staff-smart', staffSmartRoutes); // smart attendance reports + homework
 app.use('/api/report-card-visibility', reportCardVisibilityRoutes);
 app.use('/api/student-activities', studentActivitiesRoutes);
 app.use('/api/evaluations', evaluationRoutes);

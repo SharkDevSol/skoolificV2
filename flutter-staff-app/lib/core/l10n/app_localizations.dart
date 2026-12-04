@@ -20,6 +20,8 @@ class AppLocalizations {
   static const Map<String, Map<String, String>> _translations = {
     'en': {
       'app_title': 'IQRA Staff',
+      'smart_report': 'Smart Report',
+      'homework': 'Homework',
       'posts': 'Posts',
       'schedule': 'Schedule',
       'marks': 'Mark List',

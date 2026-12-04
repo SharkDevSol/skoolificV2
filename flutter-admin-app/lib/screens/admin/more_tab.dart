@@ -17,6 +17,7 @@ import 'teacher_evaluation_screen.dart';
 import 'register_staff_screen.dart';
 import 'subject_setup_screen.dart';
 import 'unpaid_reasons_screen.dart';
+import 'smart_reports_screen.dart';
 
 class MoreTab extends StatelessWidget {
   const MoreTab({super.key});
@@ -30,6 +31,10 @@ class MoreTab extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         _section(context, 'Daily work'),
+        if (can('attendance') || can('mark_list') || all)
+          _tile(context, Icons.insights, 'Smart Reports', 'Attendance trends, mark-list performance and homework scores', () {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => const SmartReportsScreen()));
+          }),
         if (can('staff_attendance'))
           _tile(context, Icons.fact_check, tr(context, 'staff_attendance'), 'Check-in, check-out, edit times and monthly report', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffAttendanceScreen()));

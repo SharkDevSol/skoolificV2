@@ -17,6 +17,7 @@ import 'tabs/settings_tab.dart';
 import 'tabs/sms_tab.dart';
 import 'tabs/students_tab.dart';
 import 'tabs/users_tab.dart';
+import 'tabs/smart_tab.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -25,6 +26,7 @@ const _allTabKeys = [
   'students',
   'attendance',
   'marks',
+  'smart',
   'faults',
   'finance',
   'sms',
@@ -70,7 +72,17 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   bool get _hideFinance => (Api.username ?? '').toLowerCase() == 'abdi';
 
-  bool _canSee(String key) => Api.canSee(key) && !(_hideFinance && key == 'finance');
+  bool _canSee(String key) {
+    if (key == 'smart') {
+      final tabs = Api.permissions['tabs'];
+      if (tabs is List && tabs.isNotEmpty) {
+        return tabs.contains('smart') ||
+            tabs.contains('marks') ||
+            tabs.contains('attendance');
+      }
+    }
+    return Api.canSee(key) && !(_hideFinance && key == 'finance');
+  }
 
   List<String> get _visibleKeys => _allTabKeys.where(_canSee).toList();
 
@@ -283,6 +295,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         return Icons.fact_check_rounded;
       case 'marks':
         return Icons.assignment_rounded;
+      case 'smart':
+        return Icons.insights_rounded;
       case 'faults':
         return Icons.warning_amber_rounded;
       case 'finance':
@@ -350,6 +364,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         return AttendanceTab(branch: _branch, active: active, handle: _handles['attendance']!);
       case 'marks':
         return MarksTab(branch: _branch, active: active, handle: _handles['marks']!);
+      case 'smart':
+        return SmartTab(branch: _branch, active: active, handle: _handles['smart']!);
       case 'faults':
         return FaultsTab(branch: _branch, active: active, handle: _handles['faults']!);
       case 'finance':

@@ -21,6 +21,8 @@ import '../screens/eval_book/eval_book_tab.dart';
 import '../screens/evaluations/evaluations_tab.dart';
 import '../screens/settings/settings_tab.dart';
 import '../screens/notifications/notifications_tab.dart';
+import '../screens/smart_report/smart_report_screen.dart';
+import '../screens/homework/homework_tab.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -540,6 +542,8 @@ class _ExpandableMenu extends StatelessWidget {
             mainAxisSpacing: 16,
             crossAxisSpacing: 16,
             children: [
+              _MenuTile(tr(context, 'smart_report'), Icons.insights, Colors.indigo, () => _nav(context, const SmartReportScreen())),
+              _MenuTile(tr(context, 'homework'), Icons.menu_book_rounded, Colors.deepOrange, () => _nav(context, const HomeworkTab())),
               _MenuTile(tr(context, 'messages'), Icons.chat_bubble_outline, AppColors.info, () => _nav(context, const MessagesTab())),
               _MenuTile(tr(context, 'eval_book'), Icons.menu_book_outlined, Colors.teal, () => _nav(context, const EvalBookTab())),
               _MenuTile(tr(context, 'discipline'), Icons.gavel_outlined, Colors.deepPurple, () => _nav(context, const DisciplineTab())),

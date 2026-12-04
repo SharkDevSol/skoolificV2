@@ -23,7 +23,7 @@ const AVAILABLE_PAGES = [
   '/kg/assignments', '/kg/attendance', '/kg/create-mark-list', '/kg/evaluation',
   '/kg/evaluation-book', '/kg/guardians', '/kg/mark-list', '/kg/settings', '/kg/students',
   '/list-guardian', '/list-staff', '/list-student', '/mark-list-view',
-  '/post', '/report-card', '/reports/registrations', '/schedule', '/settings',
+  '/post', '/report-card', '/reports/registrations', '/reports/smart-report', '/schedule', '/settings',
   '/sms', '/sms-counter', '/student-attendance-system', '/student-attendance-time-settings',
   '/tasks',
   // Valid sub-pages not in the main nav

@@ -230,6 +230,34 @@ class Api {
     return ApiResult(r.statusCode, _decode(r.body));
   }
 
+  static Future<ApiResult> getBranchJson(
+    String path,
+    String branch, {
+    Map<String, String>? params,
+    Duration timeout = const Duration(seconds: 45),
+  }) async {
+    try {
+      var uri = Uri.parse('$base$path');
+      if (params != null && params.isNotEmpty) {
+        final clean = <String, String>{};
+        params.forEach((k, v) {
+          if (v.isNotEmpty) clean[k] = v;
+        });
+        uri = uri.replace(queryParameters: clean);
+      }
+      final headers = {
+        ..._headers(),
+        if (branch.trim().isNotEmpty && branch != 'ALL')
+          'x-branch-code': branch.trim().toUpperCase(),
+      };
+      final r = await _client.get(uri, headers: headers).timeout(timeout);
+      _checkAuth(r.statusCode);
+      return ApiResult(r.statusCode, _decode(r.body));
+    } catch (_) {
+      return ApiResult(0, null);
+    }
+  }
+
   static Future<ApiResult> getJson(
     String path, {
     Map<String, String>? params,

@@ -391,6 +391,11 @@ const Home = () => {
           label: t('nav.studentAttendanceSettings', '⚙️ Student Attendance Settings'),
         },
         {
+          path: "/reports/smart-report",
+          icon: <FiTrendingUp />,
+          label: "Smart Reports",
+        },
+        {
           path: "/reports/registrations",
           icon: <FiUsers />,
           label: t('nav.registrationReport', '📊 Registration Report'),
