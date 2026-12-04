@@ -30,10 +30,22 @@ const SubjectConfiguration = ({ onSubjectsConfigured }) => {
   const fetchSubjects = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/mark-list/subjects`, { headers: getHeaders() });
-      const data = await res.json();
-      setSubjects(data);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setSubjects([]);
+        setMessage(data?.error || `Could not load subjects (HTTP ${res.status}). Tap Reload.`);
+        return;
+      }
+      // Never let an error object reach the render: the chips call .find() on
+      // this list, and a non-array used to crash the whole page.
+      setSubjects(Array.isArray(data) ? data : []);
+      if (!Array.isArray(data)) {
+        setMessage('Could not load subjects. Tap Reload.');
+      }
     } catch (err) {
       console.error('Error fetching subjects:', err);
+      setSubjects([]);
+      setMessage('Could not load subjects. Check the connection and reload.');
     }
   };
 
