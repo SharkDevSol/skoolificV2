@@ -283,14 +283,13 @@ const MonthlyPaymentSettings = () => {
         monthlyFee: fee,
         notes: specificForm.notes
       };
-      if (editingSpecific) {
-        await api.put(`/finance/student-fee-overrides/${editingSpecific.id}`, body);
-      } else {
-        await api.post('/finance/student-fee-overrides', body);
-      }
+      const response = editingSpecific
+        ? await api.put(`/finance/student-fee-overrides/${editingSpecific.id}`, body)
+        : await api.post('/finance/student-fee-overrides', body);
+      const updated = response?.data?.invoicesUpdated || 0;
       await fetchSpecificOverrides();
       resetSpecificForm();
-      alert('Specific payment saved. It will be used the next time invoices are generated.');
+      alert(`Specific payment saved.${updated > 0 ? ` ${updated} open invoice(s) updated.` : ' It will apply to new invoices.'}`);
     } catch (error) {
       alert(error.response?.data?.message || error.message);
     } finally {
@@ -1408,7 +1407,8 @@ const MonthlyPaymentSettings = () => {
             <h3>{t('financeApp.pset.specificSubtitle', 'Give one student a different monthly fee')}</h3>
             <p style={{ color: '#6b6f8d', fontSize: '0.9em', marginTop: 0 }}>
               The override replaces the class monthly fee for this student only. Registration fees are not changed.
-              It is used when invoices are generated; existing invoices are not changed unless you regenerate them.
+              Saving it also updates this student's unpaid or partially paid invoices, so Monthly Payments shows the
+              new amount immediately. Invoices that are already fully paid are left as history.
             </p>
             <form onSubmit={handleSaveSpecific}>
               <div className={styles.formRow}>
