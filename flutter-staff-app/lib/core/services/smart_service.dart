@@ -50,19 +50,20 @@ class SmartService {
   }
 
   static Future<List<Map<String, dynamic>>> marks({
-    required String subjectName,
+    String? subjectName,
     required String className,
     required int termNumber,
   }) async {
     final res = await http
         .get(
             _uri('/marks', {
-              'subjectName': subjectName,
+              if (subjectName != null && subjectName.isNotEmpty)
+                'subjectName': subjectName,
               'className': className,
               'termNumber': '$termNumber',
             }),
             headers: _headers)
-        .timeout(const Duration(seconds: 25));
+        .timeout(const Duration(seconds: 30));
     final body = await _ok(res);
     final list = body['assignments'];
     if (list is List) {

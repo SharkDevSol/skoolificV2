@@ -41,6 +41,16 @@ Color _rateColor(double rate) {
   return AppColors.danger;
 }
 
+double _asDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('${value ?? ''}') ?? 0;
+}
+
+int _asInt(Object? value) {
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}') ?? 0;
+}
+
 /// Read-only smart attendance + mark-list + homework reports for admins.
 class SmartReportsScreen extends StatefulWidget {
   const SmartReportsScreen({super.key});
@@ -66,6 +76,9 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
   bool _attLoading = false;
   String? _attError;
   Map<String, dynamic>? _att;
+  Map<String, dynamic>? _ranking;
+  int _attFilter = 0;
+  String _attSearch = '';
 
   // Marks
   String? _markClass;
@@ -74,6 +87,8 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
   bool _marksLoading = false;
   String? _marksError;
   Map<String, dynamic>? _markReport;
+  List<Map<String, dynamic>> _markReports = [];
+  int _markMode = 0;
 
   // Homework
   String? _homeworkClass;
@@ -194,14 +209,18 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
       _attError = null;
     });
     try {
-      final report = await SmartService.attendance(
-        className: _attClass!,
-        from: _ymd(from),
-        to: _ymd(to),
-      );
+      final results = await Future.wait([
+        SmartService.attendance(
+          className: _attClass!,
+          from: _ymd(from),
+          to: _ymd(to),
+        ),
+        SmartService.attendanceRanking(from: _ymd(from), to: _ymd(to)),
+      ]);
       if (!mounted) return;
       setState(() {
-        _att = report;
+        _att = results[0] as Map<String, dynamic>;
+        _ranking = results[1] as Map<String, dynamic>;
         _attLoading = false;
       });
     } catch (e) {
@@ -221,13 +240,21 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
     });
     try {
       final reports = await SmartService.marks(
-        subjectName: _markSubject!,
         className: _markClass!,
         termNumber: _markTerm,
       );
       if (!mounted) return;
+      final existing = reports.where((r) => r['exists'] == true).toList();
       setState(() {
-        _markReport = reports.isNotEmpty ? reports.first : null;
+        _markReports = reports;
+        _markReport = existing.isNotEmpty ? existing.first : null;
+        final names = existing
+            .map((r) => '${r['subjectName'] ?? ''}')
+            .where((n) => n.isNotEmpty)
+            .toList();
+        if (_markSubject == null || !names.contains(_markSubject)) {
+          _markSubject = names.isNotEmpty ? names.first : null;
+        }
         _marksLoading = false;
       });
     } catch (e) {
@@ -401,18 +428,54 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
     final flagged = students
         .where((s) => ((s['flags'] as List?) ?? []).isNotEmpty)
         .toList();
-    final marked = (totals['present'] ?? 0) +
-        (totals['absent'] ?? 0) +
-        (totals['late'] ?? 0) +
-        (totals['permission'] ?? 0);
-    final rate = marked == 0 ? 0.0 : ((totals['present'] ?? 0) / marked) * 100;
+    final schoolDays = _asInt(totals['schoolDays']);
+    final possible = students.length * schoolDays;
+    final rate = totals['attendanceRate'] != null
+        ? _asDouble(totals['attendanceRate'])
+        : (possible > 0
+            ? ((_asInt(totals['present']) / possible) * 100).clamp(0, 100).toDouble()
+            : 0.0);
+    final filtered = students
+        .where((s) => '${s['name'] ?? ''}'
+            .toLowerCase()
+            .contains(_attSearch.toLowerCase()))
+        .where((s) {
+      if (_attFilter == 0) return true;
+      final key = switch (_attFilter) {
+        1 => 'present',
+        2 => 'absent',
+        3 => 'late',
+        _ => 'permission',
+      };
+      return _asInt(s[key]) > 0;
+    }).toList();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    Widget filterChip(String label, int value, int count) {
+      final selected = _attFilter == value;
+      return GestureDetector(
+        onTap: () => setState(() => _attFilter = value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text('$label ($count)',
+              style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? Colors.white : AppColors.textSecondary)),
+        ),
+      );
+    }
 
     return [
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
-          _stat('Students', '${totals['students'] ?? students.length}', AppColors.primary),
+          _stat('Students', '${students.length}', AppColors.primary),
           _stat('Present', '${totals['present'] ?? 0}', AppColors.success),
           _stat('Absent', '${totals['absent'] ?? 0}', AppColors.danger),
           _stat('Late', '${totals['late'] ?? 0}', AppColors.warning),
@@ -420,14 +483,115 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
           _stat('Rate', '${rate.toStringAsFixed(0)}%', _rateColor(rate)),
         ],
       ),
+      const SizedBox(height: 6),
+      Text(
+        'Attendance rate = present ÷ (students × school days). '
+        '$schoolDays school days, ${totals['markedDays'] ?? days.length} marked.',
+        style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+      ),
+      if ((_ranking?['classes'] as List?)?.isNotEmpty == true) ...[
+        const SizedBox(height: 14),
+        const Text('Class attendance ranking',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(
+          'Highest present rate first. Compared with ${_ranking?['previousFrom']} to ${_ranking?['previousTo']}.',
+          style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: 8),
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Column(
+            children: ((_ranking?['classes'] as List?) ?? [])
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .map((cls) {
+              final movement = _asInt(cls['movement']);
+              final color = movement > 0
+                  ? AppColors.success
+                  : movement < 0
+                      ? AppColors.danger
+                      : AppColors.textMuted;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    SizedBox(
+                        width: 32,
+                        child: Text('#${cls['rank']}',
+                            style: const TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.w900))),
+                    Expanded(
+                        child: Text('${cls['className']}',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w700))),
+                    Text('P ${cls['present']}  A ${cls['absent']}',
+                        style: const TextStyle(
+                            fontSize: 9, color: AppColors.textSecondary)),
+                    const SizedBox(width: 8),
+                    Text('${_asDouble(cls['rate']).toStringAsFixed(0)}%',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            color: _rateColor(_asDouble(cls['rate'])))),
+                    SizedBox(
+                      width: 54,
+                      child: Text(
+                        movement > 0
+                            ? '↑ $movement'
+                            : movement < 0
+                                ? '↓ ${movement.abs()}'
+                                : cls['previousRank'] == null
+                                    ? 'New'
+                                    : '—',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: color),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
       if (days.isNotEmpty) ...[
         const SizedBox(height: 14),
-        const Text('Class trend',
+        const Text('Daily summary',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 3),
+        const Text('Each bar is one school day. Counts are below.',
+            style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
         const SizedBox(height: 8),
         AppCard(
           padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
-          child: _trend(days),
+          child: Column(
+            children: [
+              _trendLegend(),
+              const SizedBox(height: 8),
+              _trend(days),
+              const Divider(height: 16, color: AppColors.border),
+              ...days.map((day) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                            child: Text(
+                                '${_shortDate(day['date'])} · ${_weekday(day['date'])}',
+                                style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700))),
+                        _miniCount('${day['present'] ?? 0}', AppColors.success),
+                        _miniCount('${day['absent'] ?? 0}', AppColors.danger),
+                        _miniCount('${day['late'] ?? 0}', AppColors.warning),
+                        _miniCount('${day['permission'] ?? 0}', AppColors.info),
+                      ],
+                    ),
+                  )),
+            ],
+          ),
         ),
       ],
       if (flagged.isNotEmpty) ...[
@@ -457,11 +621,48 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
             )),
       ],
       const SizedBox(height: 14),
-      Text('Students (${students.length})',
+      Text('Students (${filtered.length} of ${students.length})',
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          filterChip('All', 0, students.length),
+          filterChip('Absent', 2,
+              students.where((s) => _asInt(s['absent']) > 0).length),
+          filterChip('Present', 1,
+              students.where((s) => _asInt(s['present']) > 0).length),
+          filterChip('Late', 3,
+              students.where((s) => _asInt(s['late']) > 0).length),
+          filterChip('Permission', 4,
+              students.where((s) => _asInt(s['permission']) > 0).length),
+        ],
+      ),
+      const SizedBox(height: 8),
+      TextField(
+        style: TextStyle(
+            fontSize: 13, color: isDark ? Colors.white : AppColors.text),
+        decoration: InputDecoration(
+          hintText: 'Search student by name...',
+          hintStyle: TextStyle(
+              fontSize: 12,
+              color: isDark ? Colors.white60 : AppColors.textMuted),
+          prefixIcon: Icon(Icons.search,
+              size: 18, color: isDark ? Colors.white60 : AppColors.textMuted),
+          isDense: true,
+          filled: true,
+          fillColor: isDark ? const Color(0xFF2C2C2C) : AppColors.surfaceAlt,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(30),
+            borderSide: BorderSide.none,
+          ),
+        ),
+        onChanged: (value) => setState(() => _attSearch = value),
+      ),
       const SizedBox(height: 6),
-      ...students.map((s) {
-        final studentRate = ((s['attendanceRate'] as num?) ?? 0).toDouble();
+      ...filtered.map((s) {
+        final studentRate = _asDouble(s['attendanceRate']);
         final color = _rateColor(studentRate);
         return Container(
           margin: const EdgeInsets.only(bottom: 5),
@@ -502,6 +703,43 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
     ];
   }
 
+  Widget _miniCount(String value, Color color) => SizedBox(
+        width: 28,
+        child: Text(value,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 10, fontWeight: FontWeight.w800, color: color)),
+      );
+
+  Widget _trendLegend() {
+    Widget item(String label, Color color) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                    color: color, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(width: 4),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary)),
+          ],
+        );
+    return Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      children: [
+        item('Present', AppColors.success),
+        item('Absent', AppColors.danger),
+        item('Late', AppColors.warning),
+        item('Permission', AppColors.info),
+      ],
+    );
+  }
+
   Widget _trend(List<Map<String, dynamic>> days) {
     var maxValue = 1;
     for (final day in days) {
@@ -512,7 +750,7 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
       if (total > maxValue) maxValue = total as int;
     }
     return SizedBox(
-      height: 150,
+      height: 135,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -529,9 +767,6 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text('${p + a + l + e}',
-                      style: const TextStyle(
-                          fontSize: 9, color: AppColors.textSecondary)),
                   Container(
                     width: 22,
                     height: 104,
@@ -633,46 +868,37 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
   // ------------------------------------------------------------------ marks
 
   Widget _marksView() {
-    final subjects = _subjectsForClass;
+    final subjects = _markReports
+        .map((report) => '${report['subjectName'] ?? ''}')
+        .where((name) => name.isNotEmpty)
+        .toList();
+    final existing = _markReports.where((r) => r['exists'] == true).toList();
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 30),
       children: [
         AppCard(
           child: Column(
             children: [
-              DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  value: _markClass,
-                  items: _classes
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                      .toList(),
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _markClass = value;
-                      _syncSubject();
-                      _markReport = null;
-                    });
-                    _loadMarks();
-                  },
-                ),
-              ),
-              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
                         isExpanded: true,
-                        value: _markSubject,
-                        hint: const Text('Subject'),
-                        items: subjects
-                            .map((s) =>
-                                DropdownMenuItem(value: s, child: Text(s)))
+                        value: _markClass,
+                        items: _classes
+                            .map((c) =>
+                                DropdownMenuItem(value: c, child: Text(c)))
                             .toList(),
                         onChanged: (value) {
-                          setState(() => _markSubject = value);
+                          if (value == null) return;
+                          setState(() {
+                            _markClass = value;
+                            _markReports = [];
+                            _markReport = null;
+                            _markSubject = null;
+                          });
                           _loadMarks();
                         },
                       ),
@@ -688,12 +914,29 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                           .toList(),
                       onChanged: (value) {
                         if (value == null) return;
-                        setState(() => _markTerm = value);
+                        setState(() {
+                          _markTerm = value;
+                          _markReports = [];
+                          _markReport = null;
+                        });
                         _loadMarks();
                       },
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                    color: AppColors.surfaceAlt,
+                    borderRadius: BorderRadius.circular(14)),
+                child: Row(
+                  children: [
+                    _markModeButton('By Mark List', 0),
+                    _markModeButton('By Component', 1),
+                  ],
+                ),
               ),
             ],
           ),
@@ -705,14 +948,136 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
               child: Center(child: AppLoadingIndicator()))
         else if (_marksError != null)
           _error(_marksError!, _loadMarks)
+        else if (_markReports.isEmpty)
+          const EmptyState(
+              icon: Icons.assignment_late_outlined,
+              message: 'No mark lists for this class and term')
+        else if (_markMode == 0)
+          ..._markListBody()
         else if (_markReport == null || _markReport!['exists'] != true)
           const EmptyState(
               icon: Icons.assignment_late_outlined,
-              message: 'No mark list for this class, subject and term')
-        else
+              message: 'This subject has no mark list for the selected term')
+        else ...[
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _markSubject,
+                    hint: const Text('Subject'),
+                    items: subjects
+                        .map((s) =>
+                            DropdownMenuItem(value: s, child: Text(s)))
+                        .toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        _markSubject = value;
+                        _markReport = _markReports.firstWhere(
+                          (r) => r['subjectName'] == value,
+                          orElse: () => <String, dynamic>{},
+                        );
+                      });
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('${_markClass ?? ''} · Term $_markTerm',
+                  style: const TextStyle(
+                      fontSize: 10, color: AppColors.textSecondary)),
+            ],
+          ),
+          const SizedBox(height: 2),
           ..._marksBody(_markReport!),
+        ],
       ],
     );
+  }
+
+  Widget _markModeButton(String label, int mode) {
+    final selected = _markMode == mode;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _markMode = mode),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Text(label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? Colors.white : AppColors.textSecondary)),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _markListBody() {
+    final reports = _markReports.where((r) => r['exists'] == true).toList();
+    if (reports.isEmpty) {
+      return const [
+        EmptyState(
+            icon: Icons.assignment_late_outlined,
+            message: 'No mark lists for this class and term'),
+      ];
+    }
+    return [
+      const Text('All mark lists for this class',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 4),
+      const Text('Tap a mark list to see every component.',
+          style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+      const SizedBox(height: 8),
+      ...reports.map((report) {
+        final stats = Map<String, dynamic>.from(report['stats'] as Map? ?? {});
+        final subject = '${report['subjectName'] ?? ''}';
+        final complete = _asInt(stats['complete']);
+        final partial = _asInt(stats['partial']);
+        final passRate = _asDouble(stats['passRate']);
+        return Container(
+          margin: const EdgeInsets.only(bottom: 7),
+          child: AppCard(
+            onTap: () {
+              setState(() {
+                _markSubject = subject;
+                _markReport = report;
+                _markMode = 1;
+              });
+            },
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(subject,
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w800)),
+                      Text('$complete complete · $partial incomplete',
+                          style: const TextStyle(
+                              fontSize: 10, color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
+                Text('Pass ${passRate.toStringAsFixed(0)}%',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: _rateColor(passRate))),
+                const Icon(Icons.chevron_right,
+                    size: 18, color: AppColors.textMuted),
+              ],
+            ),
+          ),
+        );
+      }),
+    ];
   }
 
   List<Widget> _marksBody(Map<String, dynamic> report) {
@@ -732,29 +1097,45 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
             .compareTo(((b['total'] as num?) ?? 0).toDouble());
       });
     final passRate = ((stats['passRate'] as num?) ?? 0).toDouble();
+    final complete = (stats['complete'] as num?)?.toInt() ?? 0;
 
     return [
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
-          _stat('Average', '${stats['average'] ?? 0}', AppColors.primary),
-          _stat('Pass rate', '${passRate.toStringAsFixed(0)}%',
+          _stat('Average', complete > 0 ? '${stats['average'] ?? 0}' : '-', AppColors.primary),
+          _stat('Pass rate', complete > 0 ? '${passRate.toStringAsFixed(0)}%' : '-',
               _rateColor(passRate)),
-          _stat('Highest', '${stats['highest'] ?? 0}', AppColors.success),
-          _stat('Lowest', '${stats['lowest'] ?? 0}', AppColors.danger),
-          _stat('Below pass', '${stats['lowStudents'] ?? 0}', AppColors.danger),
+          _stat('Highest', complete > 0 ? '${stats['highest'] ?? 0}' : '-', AppColors.success),
+          _stat('Lowest', complete > 0 ? '${stats['lowest'] ?? 0}' : '-', AppColors.danger),
+          _stat('Complete', '$complete', AppColors.success),
+          _stat('Incomplete', '${stats['partial'] ?? 0}', AppColors.warning),
         ],
       ),
+      if (complete == 0)
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text(
+            'No student has all components filled yet. Incomplete students are not graded as Poor.',
+            style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.warning),
+          ),
+        ),
       const SizedBox(height: 14),
       const Text('Component performance',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 3),
+      const Text('Only entered scores are counted. Blank cells are not zeros.',
+          style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
       const SizedBox(height: 8),
       ...components.map((component) {
         final rate = ((component['rate'] as num?) ?? 0).toDouble();
-        final color = component['low'] == true
-            ? AppColors.danger
-            : _rateColor(rate);
+        final entered = (component['markedCount'] as num?)?.toInt() ?? 0;
+        final low = component['low'] == true && entered > 0;
+        final color = low ? AppColors.danger : _rateColor(rate);
         return Container(
           margin: const EdgeInsets.only(bottom: 7),
           child: AppCard(
@@ -765,11 +1146,12 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                 Row(
                   children: [
                     Expanded(
-                        child: Text('${component['name']}',
+                        child: Text(
+                            '${component['name']}'.replaceAll('_', ' '),
                             style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800))),
-                    if (component['low'] == true)
+                    if (low)
                       Container(
                         margin: const EdgeInsets.only(right: 6),
                         padding: const EdgeInsets.symmetric(
@@ -783,18 +1165,21 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                                 fontWeight: FontWeight.w900,
                                 color: AppColors.danger)),
                       ),
-                    Text('${component['average']} / ${component['max']}',
+                    Text(
+                        entered > 0
+                            ? '${(component['average'] as num?)?.toStringAsFixed(2) ?? 0} out of ${(component['max'] as num?)?.toStringAsFixed(0) ?? 0}'
+                            : 'No scores',
                         style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 12,
                             fontWeight: FontWeight.w900,
-                            color: color)),
+                            color: entered > 0 ? color : AppColors.textMuted)),
                   ],
                 ),
                 const SizedBox(height: 5),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(5),
                   child: LinearProgressIndicator(
-                    value: (rate / 100).clamp(0, 1),
+                    value: entered > 0 ? (rate / 100).clamp(0, 1) : 0,
                     minHeight: 7,
                     backgroundColor: AppColors.surfaceAlt,
                     valueColor: AlwaysStoppedAnimation<Color>(color),
@@ -802,7 +1187,9 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                 ),
                 const SizedBox(height: 3),
                 Text(
-                    '${rate.toStringAsFixed(1)}% of max · High ${component['highest']} · Low ${component['lowest']}',
+                    entered > 0
+                        ? '${rate.toStringAsFixed(1)}% of maximum · $entered entered · Highest ${component['highest']} · Lowest ${component['lowest']}'
+                        : 'No student entered this component',
                     style: const TextStyle(
                         fontSize: 9, color: AppColors.textSecondary)),
               ],
@@ -817,7 +1204,12 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
       ...students.map((student) {
         final total = ((student['total'] as num?) ?? 0).toDouble();
         final marked = student['marked'] == true;
-        final color = marked ? _rateColor(total) : AppColors.textMuted;
+        final complete = student['complete'] == true;
+        final color = !marked
+            ? AppColors.textMuted
+            : !complete
+                ? AppColors.warning
+                : _rateColor(total);
         return Container(
           margin: const EdgeInsets.only(bottom: 5),
           child: AppCard(
@@ -841,7 +1233,16 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w700)),
-                      if (((student['lowComponents'] as List?) ?? [])
+                      if (marked && !complete)
+                        Text(
+                            '${student['componentsEntered'] ?? 0} of ${student['componentsRequired'] ?? 0} components filled',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.warning))
+                      else if (((student['lowComponents'] as List?) ?? [])
                           .isNotEmpty)
                         Text(
                             'Low: ${((student['lowComponents'] as List?) ?? []).join(', ')}',
@@ -855,7 +1256,7 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                   ),
                 ),
                 if (marked)
-                  Text('${student['grade']}',
+                  Text(complete ? '${student['grade']}' : 'Incomplete',
                       style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
@@ -883,7 +1284,7 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                  '${student['marked'] == true ? 'Total ${student['total']} / 100 · ${student['grade']}' : 'Not marked'}',
+                  '${student['marked'] == true ? (student['complete'] == true ? 'Total ${student['total']} out of 100 · ${student['grade']}' : 'Incomplete: ${student['componentsEntered'] ?? 0} of ${student['componentsRequired'] ?? 0} components filled') : 'Not marked'}',
                   style: const TextStyle(fontSize: 12)),
               const SizedBox(height: 10),
               Flexible(
@@ -1100,7 +1501,7 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
     final scores = ((detail?['scores'] as List?) ?? [])
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
-    final max = ((detail?['max_score'] ?? item['max_score']) as num?)?.toDouble() ?? 0;
+    final max = _asDouble(detail?['max_score'] ?? item['max_score']);
 
     showModalBottomSheet(
       context: context,
@@ -1138,7 +1539,7 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                       const Divider(height: 1, color: AppColors.border),
                   itemBuilder: (_, index) {
                     final score = scores[index];
-                    final value = ((score['score'] as num?) ?? 0).toDouble();
+                    final value = _asDouble(score['score']);
                     final grade = '${score['grade'] ?? ''}';
                     final color = grade == 'Call parent' || grade == 'Poor'
                         ? AppColors.danger

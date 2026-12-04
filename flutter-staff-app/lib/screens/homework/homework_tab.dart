@@ -28,6 +28,16 @@ String _initial(Object? value) {
   return text.isEmpty ? '?' : text.substring(0, 1).toUpperCase();
 }
 
+double _asDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('${value ?? ''}') ?? 0;
+}
+
+int _asInt(Object? value) {
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}') ?? 0;
+}
+
 /// Homework module: create a homework for a class/subject, then play it to
 /// enter each student's score, with full history and grade bands.
 class HomeworkTab extends StatefulWidget {
@@ -234,8 +244,8 @@ class _HomeworkTabState extends State<HomeworkTab> {
   }
 
   Widget _card(Map<String, dynamic> item) {
-    final maxScore = (item['max_score'] as num?)?.toDouble() ?? 0;
-    final count = (item['score_count'] as num?)?.toInt() ?? 0;
+    final maxScore = _asDouble(item['max_score']);
+    final count = _asInt(item['score_count']);
     final date = _dateOnly(item['homework_date']);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -708,9 +718,7 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
   int get _homeworkId => (widget.homework['id'] as num).toInt();
   String get _className => '${widget.homework['class_name'] ?? ''}';
   double get _maxScore =>
-      ((_detail?['max_score'] ?? widget.homework['max_score']) as num?)
-          ?.toDouble() ??
-      0;
+      _asDouble(_detail?['max_score'] ?? widget.homework['max_score']);
 
   @override
   void initState() {
@@ -794,7 +802,7 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
     final existing = _scoreFor(student);
     final controller = TextEditingController(
         text: existing != null
-            ? '${(existing['score'] as num?)?.toString() ?? ''}'
+            ? '${_asDouble(existing['score'])}'
             : '');
     DateTime date = existing != null
         ? (DateTime.tryParse('${existing['score_date']}') ?? DateTime.now())
@@ -1016,7 +1024,7 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
           )
         else
           ...scores.map((score) {
-            final value = (score['score'] as num?)?.toDouble() ?? 0;
+            final value = _asDouble(score['score']);
             final grade = '${score['grade'] ?? _gradeFor(value)}';
             final color = _gradeColor(grade, value);
             return Container(
@@ -1068,7 +1076,7 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
 
   Widget _studentRow(Map<String, dynamic> student) {
     final score = _scoreFor(student);
-    final value = (score?['score'] as num?)?.toDouble();
+    final value = score == null ? null : _asDouble(score['score']);
     final grade =
         value == null ? '' : '${score?['grade'] ?? _gradeFor(value)}';
     final color = value == null

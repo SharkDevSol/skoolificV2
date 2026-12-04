@@ -30,6 +30,88 @@ function normStatus(v) {
   return null;
 }
 
+async function getSchoolDayNames(db) {
+  try {
+    const settings = await db.query(
+      'SELECT school_days FROM academic_student_attendance_settings ORDER BY id LIMIT 1'
+    );
+    const rawDays = settings.rows[0]?.school_days;
+    if (Array.isArray(rawDays) && rawDays.length) {
+      return rawDays.map(d => String(d).toLowerCase());
+    }
+  } catch (_) {}
+  return ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+}
+
+function schoolDaysBetween(from, to, schoolDayNames) {
+  const dayNames = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const today = new Date();
+  today.setHours(23, 59, 59, 999);
+  const end = to < today ? to : today;
+  const days = [];
+  for (let cursor = new Date(from); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    const name = dayNames[(cursor.getDay() + 6) % 7];
+    if (schoolDayNames.includes(name)) days.push(ymd(cursor));
+  }
+  return days;
+}
+
+async function classAttendanceTotals(db, className, from, to, schoolDayNames) {
+  const schema = `class_${className}_weekly_attendance`;
+  const tables = (await db.query(
+    `SELECT table_name FROM information_schema.tables
+      WHERE table_schema = $1 AND table_name LIKE 'week_%'`,
+    [schema]
+  )).rows.map(r => r.table_name);
+
+  const dayColumns = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const totals = { present: 0, absent: 0, late: 0, permission: 0 };
+  const markedDates = new Set();
+  const studentKeys = new Set();
+
+  for (const table of tables) {
+    const match = table.match(/^week_(\d{4})_(\d{2})_(\d{2})$/);
+    if (!match) continue;
+    const weekStart = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (Number.isNaN(weekStart.getTime())) continue;
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    if (weekEnd < from || weekStart > to) continue;
+
+    const rows = (await db.query(`SELECT * FROM "${schema}"."${table}"`)).rows;
+    for (const row of rows) {
+      const studentKey = String(row.school_id || row.student_name || '').trim();
+      if (studentKey) studentKeys.add(studentKey);
+      for (let index = 0; index < 7; index++) {
+        const date = new Date(weekStart);
+        date.setDate(date.getDate() + index);
+        if (date < from || date > to) continue;
+        const status = normStatus(row[dayColumns[index]]);
+        if (!status) continue;
+        totals[status] += 1;
+        markedDates.add(ymd(date));
+      }
+    }
+  }
+
+  const marked = totals.present + totals.absent + totals.late + totals.permission;
+  const schoolDays = schoolDaysBetween(from, to, schoolDayNames);
+  const studentCount = studentKeys.size;
+  const possible = studentCount * (schoolDays.length || 0);
+  const rate = possible
+    ? Math.min(100, (totals.present / possible) * 100)
+    : (marked ? Math.min(100, (totals.present / marked) * 100) : 0);
+  return {
+    className,
+    ...totals,
+    totalMarked: marked,
+    students: studentCount,
+    markedDays: markedDates.size,
+    schoolDays: schoolDays.length,
+    rate: Number(rate.toFixed(1)),
+  };
+}
+
 /* --------------------------------------------------------------- attendance */
 
 router.get('/attendance', authenticateWithBranch, async (req, res) => {
@@ -107,6 +189,13 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
       }
     }
 
+    // School-day denominator: a student is measured against the school days
+    // in the selected period, not only the days where somebody happened to
+    // mark attendance. This makes "1 absent of 5 school days" equal 20%.
+    const schoolDayNames = await getSchoolDayNames(db);
+    const schoolDays = schoolDaysBetween(from, to, schoolDayNames);
+    const schoolDayCount = schoolDays.length;
+
     const studentList = [...students.values()].map(s => {
       s.records.sort((a, b) => a.date.localeCompare(b.date));
       let curAbsent = 0, curLate = 0, curPerm = 0;
@@ -123,7 +212,9 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
       if (s.longestLate >= 3) s.flags.push(`${s.longestLate} consecutive late days`);
       if (s.longestPermission >= 3) s.flags.push(`${s.longestPermission} consecutive permissions`);
       s.totalMarked = s.present + s.absent + s.late + s.permission;
-      s.attendanceRate = s.totalMarked ? (s.present / s.totalMarked) * 100 : 0;
+      s.attendanceRate = schoolDayCount
+        ? Math.min(100, (s.present / schoolDayCount) * 100)
+        : 0;
       return s;
     }).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -134,6 +225,10 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
       totals.late += s.late;
       totals.permission += s.permission;
     }
+    const classPossible = studentList.length * schoolDayCount;
+    totals.attendanceRate = classPossible
+      ? Number(Math.min(100, (totals.present / classPossible) * 100).toFixed(1))
+      : 0;
     const days = [...dayTotals.values()].sort((a, b) => a.date.localeCompare(b.date));
     const weeks = [...weekTotals.values()].sort((a, b) => a.start.localeCompare(b.start));
 
@@ -141,7 +236,8 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
       className,
       from: ymd(from),
       to: ymd(to),
-      totals: { ...totals, students: studentList.length },
+      totals: { ...totals, students: studentList.length, schoolDays: schoolDayCount, markedDays: days.length },
+      schoolDays,
       days,
       weeks,
       students: studentList,
@@ -149,6 +245,70 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
   } catch (error) {
     console.error('Smart attendance report error:', error);
     res.status(500).json({ error: 'Failed to build attendance report', details: error.message });
+  }
+});
+
+/* ------------------------------------------------------- attendance ranking */
+
+router.get('/attendance-ranking', authenticateWithBranch, async (req, res) => {
+  try {
+    const db = req.branchPool || pool;
+    const to = parseDate(req.query.to, new Date());
+    const defaultFrom = new Date(to);
+    defaultFrom.setDate(defaultFrom.getDate() - 6);
+    const from = parseDate(req.query.from, defaultFrom);
+    if (from > to) return res.status(400).json({ error: 'from must be before to' });
+
+    const spanDays = Math.max(1, Math.round((to - from) / 86400000) + 1);
+    const previousTo = new Date(from);
+    previousTo.setDate(previousTo.getDate() - 1);
+    const previousFrom = new Date(previousTo);
+    previousFrom.setDate(previousFrom.getDate() - (spanDays - 1));
+
+    const schoolDayNames = await getSchoolDayNames(db);
+    const schemaRows = await db.query(
+      `SELECT schema_name FROM information_schema.schemata
+        WHERE schema_name LIKE 'class_%_weekly_attendance' ORDER BY schema_name`
+    );
+    const classes = [];
+    for (const row of schemaRows.rows) {
+      const match = String(row.schema_name).match(/^class_(.+)_weekly_attendance$/);
+      if (!match) continue;
+      const className = match[1];
+      try {
+        const current = await classAttendanceTotals(db, className, from, to, schoolDayNames);
+        if (!current.totalMarked) continue;
+        const previous = await classAttendanceTotals(db, className, previousFrom, previousTo, schoolDayNames);
+        classes.push({ ...current, previousRate: previous.rate });
+      } catch (_) {
+        // Skip a class whose schema cannot be read.
+      }
+    }
+
+    classes.sort((a, b) => b.rate - a.rate || b.present - a.present || a.className.localeCompare(b.className));
+    const ranked = classes.map((item, index) => ({ ...item, rank: index + 1 }));
+
+    const previousSorted = [...ranked]
+      .filter((item) => item.previousRate > 0)
+      .sort((a, b) => b.previousRate - a.previousRate || a.className.localeCompare(b.className));
+    const previousRank = new Map(previousSorted.map((item, index) => [item.className, index + 1]));
+    for (const item of ranked) {
+      const before = previousRank.get(item.className);
+      item.previousRank = before || null;
+      item.movement = before && before !== item.rank ? before - item.rank : 0;
+    }
+
+    res.json({
+      from: ymd(from),
+      to: ymd(to),
+      previousFrom: ymd(previousFrom),
+      previousTo: ymd(previousTo),
+      schoolDays: schoolDaysBetween(from, to, schoolDayNames).length,
+      classes: ranked,
+    });
+  } catch (error) {
+    console.error('Attendance ranking error:', error);
+    res.status(500).json({ error: 'Failed to build attendance ranking', details: error.message });
   }
 });
 
@@ -297,6 +457,9 @@ async function markAssignmentReport(db, subjectName, className, termNumber) {
     const rawTotal = Number(row.total);
     const total = Number.isFinite(rawTotal) ? Math.min(rawTotal, 100) : scores.reduce((sum, s) => sum + s.value, 0);
     const marked = total > 0 || scores.some(s => s.value > 0);
+    const componentsRequired = scores.filter(s => s.max > 0).length;
+    const componentsEntered = scores.filter(s => s.max > 0 && s.value > 0).length;
+    const complete = componentsRequired > 0 && componentsEntered >= componentsRequired;
     const lowComponents = marked ? scores.filter(s => s.low).map(s => s.name) : [];
     const weakest = scores.length
       ? scores.reduce((worst, s) => (s.percentage < worst.percentage ? s : worst), scores[0])
@@ -307,8 +470,13 @@ async function markAssignmentReport(db, subjectName, className, termNumber) {
       classId: row.class_id !== undefined && row.class_id !== null ? String(row.class_id) : '',
       total,
       marked,
-      passStatus: row.pass_status || (total >= passThreshold ? 'Pass' : 'Fail'),
-      grade: marked ? gradeForTotal(total) : '',
+      complete,
+      componentsEntered,
+      componentsRequired,
+      passStatus: complete
+        ? (total >= passThreshold ? 'Pass' : 'Fail')
+        : (marked ? 'Incomplete' : (row.pass_status || 'Fail')),
+      grade: complete ? gradeForTotal(total) : (marked ? 'Incomplete' : ''),
       lowComponents,
       weakestComponent: weakest && marked ? weakest.name : '',
       scores,
@@ -316,8 +484,14 @@ async function markAssignmentReport(db, subjectName, className, termNumber) {
   }
 
   const markedStudents = students.filter(s => s.marked);
+  const completeStudents = students.filter(s => s.complete);
   const componentStats = components.map((component, index) => {
-    const values = markedStudents.map(s => s.scores[index]);
+    // Only scores that were actually entered count. Blank component cells
+    // are stored as 0 by the mark-list table and must not be averaged as a
+    // real zero, otherwise every class looks like 0.13/5.
+    const values = markedStudents
+      .map(s => s.scores[index])
+      .filter(v => v && v.value > 0);
     const count = values.length;
     const average = count ? values.reduce((sum, v) => sum + v.value, 0) / count : 0;
     const highest = count ? Math.max(...values.map(v => v.value)) : 0;
@@ -327,30 +501,33 @@ async function markAssignmentReport(db, subjectName, className, termNumber) {
     return {
       name: component.name,
       max: component.max,
+      markedCount: count,
       average: Number(average.toFixed(2)),
       highest,
       lowest,
       rate: Number(rate.toFixed(1)),
       lowCount,
-      low: rate < 50,
+      low: count > 0 && rate < 50,
     };
   });
 
-  const totals = markedStudents.map(s => s.total);
-  const passCount = markedStudents.filter(s => s.passStatus === 'Pass').length;
+  const totals = completeStudents.map(s => s.total);
+  const passCount = completeStudents.filter(s => s.passStatus === 'Pass').length;
   const stats = {
     students: students.length,
     marked: markedStudents.length,
+    complete: completeStudents.length,
+    partial: markedStudents.length - completeStudents.length,
     unmarked: students.length - markedStudents.length,
     average: totals.length ? Number((totals.reduce((sum, v) => sum + v, 0) / totals.length).toFixed(2)) : 0,
     highest: totals.length ? Math.max(...totals) : 0,
     lowest: totals.length ? Math.min(...totals) : 0,
     passCount,
-    failCount: markedStudents.length - passCount,
-    passRate: markedStudents.length ? Number(((passCount / markedStudents.length) * 100).toFixed(1)) : 0,
+    failCount: completeStudents.length - passCount,
+    passRate: completeStudents.length ? Number(((passCount / completeStudents.length) * 100).toFixed(1)) : 0,
     passThreshold,
     lowComponents: componentStats.filter(c => c.low).map(c => c.name),
-    lowStudents: markedStudents.filter(s => s.total < passThreshold).length,
+    lowStudents: completeStudents.filter(s => s.total < passThreshold).length,
   };
 
   return {
@@ -382,6 +559,23 @@ router.get('/marks', authenticateWithBranch, async (req, res) => {
     const targets = [];
     if (subjectName && className && Number.isFinite(termNumber)) {
       targets.push({ subjectName, className, termNumber });
+    } else if (className && Number.isFinite(termNumber)) {
+      // No subject selected: return one summary per subject mapped to this
+      // class so the admin/staff can compare mark lists side by side.
+      const mappings = await db.query(
+        `SELECT DISTINCT subject_name
+           FROM subjects_of_school_schema.subject_class_mappings
+          WHERE LOWER(TRIM(class_name)) = LOWER(TRIM($1))`,
+        [className]
+      );
+      const seen = new Set();
+      for (const row of mappings.rows) {
+        const name = String(row.subject_name || '').trim();
+        const key = name.toLowerCase();
+        if (!name || seen.has(key)) continue;
+        seen.add(key);
+        targets.push({ subjectName: name, className, termNumber });
+      }
     } else if (teacher) {
       const assignments = await db.query(
         'SELECT subject_class FROM subjects_of_school_schema.teachers_subjects WHERE LOWER(TRIM(teacher_name)) = LOWER(TRIM($1))',

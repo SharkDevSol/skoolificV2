@@ -98,8 +98,12 @@ const SmartReport = () => {
   const [markClass, setMarkClass] = useState('');
   const [markSubject, setMarkSubject] = useState('');
   const [markTerm, setMarkTerm] = useState('1');
-  const [markReport, setMarkReport] = useState(null);
+  const [markReports, setMarkReports] = useState([]);
+  const [markMode, setMarkMode] = useState('list');
   const [marksLoading, setMarksLoading] = useState(false);
+  const [attendanceFilter, setAttendanceFilter] = useState('all');
+  const [attendanceSearch, setAttendanceSearch] = useState('');
+  const [ranking, setRanking] = useState(null);
   const [openMarkStudent, setOpenMarkStudent] = useState(null);
 
   // Homework
@@ -149,26 +153,25 @@ const SmartReport = () => {
     return [...new Set(names)];
   }, [markClass, subjectsClassMap]);
 
-  useEffect(() => {
-    if (!markSubject && classSubjects.length) {
-      setMarkSubject(classSubjects[0]);
-    } else if (markSubject && !classSubjects.includes(markSubject)) {
-      setMarkSubject(classSubjects[0] || '');
-    }
-  }, [classSubjects, markSubject]);
-
   const loadAttendance = useCallback(async () => {
     if (!attendanceClass) return;
     const [from, to] = rangeFor(attendancePeriod, attendanceAnchor);
     setAttendanceLoading(true);
     setError('');
     try {
-      const res = await api.get('/staff-smart/attendance', {
-        params: { className: attendanceClass, from: ymd(from), to: ymd(to) },
-      });
+      const [res, rankRes] = await Promise.all([
+        api.get('/staff-smart/attendance', {
+          params: { className: attendanceClass, from: ymd(from), to: ymd(to) },
+        }),
+        api.get('/staff-smart/attendance-ranking', {
+          params: { from: ymd(from), to: ymd(to) },
+        }),
+      ]);
       setAttendance(res.data);
+      setRanking(rankRes.data || null);
     } catch (e) {
       setAttendance(null);
+      setRanking(null);
       setError(e?.response?.data?.error || 'Failed to load attendance report');
     } finally {
       setAttendanceLoading(false);
@@ -176,16 +179,22 @@ const SmartReport = () => {
   }, [attendanceClass, attendancePeriod, attendanceAnchor]);
 
   const loadMarks = useCallback(async () => {
-    if (!markClass || !markSubject) return;
+    if (!markClass) return;
     setMarksLoading(true);
     setError('');
     try {
       const res = await api.get('/staff-smart/marks', {
-        params: { className: markClass, subjectName: markSubject, termNumber: markTerm },
+        params: { className: markClass, termNumber: markTerm },
       });
-      setMarkReport(res.data?.assignments?.[0] || null);
+      const list = res.data?.assignments || [];
+      setMarkReports(list);
+      const existing = list.filter((item) => item.exists);
+      setMarkSubject((current) => {
+        if (current && existing.some((item) => item.subjectName === current)) return current;
+        return existing[0]?.subjectName || list[0]?.subjectName || '';
+      });
     } catch (e) {
-      setMarkReport(null);
+      setMarkReports([]);
       setError(e?.response?.data?.error || 'Failed to load mark report');
     } finally {
       setMarksLoading(false);
@@ -281,11 +290,21 @@ const SmartReport = () => {
   const attendanceTotals = attendance?.totals || {};
   const attendanceDays = attendance?.days || [];
   const attendanceStudents = attendance?.students || [];
+  const attendanceRate = Number(attendanceTotals.attendanceRate ||
+    (attendanceStudents.length && attendanceTotals.schoolDays
+      ? (attendanceTotals.present || 0) / (attendanceStudents.length * attendanceTotals.schoolDays) * 100
+      : 0));
+  const attendancePossible = attendanceStudents.length * (attendanceTotals.schoolDays || 0);
+  const attendanceUnmarked = Math.max(0, attendancePossible -
+    (attendanceTotals.present || 0) - (attendanceTotals.absent || 0) -
+    (attendanceTotals.late || 0) - (attendanceTotals.permission || 0));
   const maxDay = attendanceDays.reduce((max, day) =>
     Math.max(max, (day.present || 0) + (day.absent || 0) + (day.late || 0) + (day.permission || 0)), 1);
-  const markedTotal = (attendanceTotals.present || 0) + (attendanceTotals.absent || 0) +
-    (attendanceTotals.late || 0) + (attendanceTotals.permission || 0);
-  const attendanceRate = markedTotal ? ((attendanceTotals.present || 0) / markedTotal) * 100 : 0;
+
+  const markReport = useMemo(
+    () => markReports.find((report) => report.subjectName === markSubject) || markReports[0] || null,
+    [markReports, markSubject]
+  );
 
   const components = markReport?.components || [];
   const markStudents = [...(markReport?.students || [])].sort((a, b) => {
@@ -293,6 +312,19 @@ const SmartReport = () => {
     return Number(a.total || 0) - Number(b.total || 0);
   });
   const markStats = markReport?.stats || {};
+  const attendanceVisible = attendanceStudents
+    .filter((student) => String(student.name || '').toLowerCase().includes(attendanceSearch.toLowerCase()))
+    .filter((student) => {
+      if (attendanceFilter === 'all') return true;
+      return Number(student[attendanceFilter] || 0) > 0;
+    });
+  const attendanceCounts = {
+    all: attendanceStudents.length,
+    present: attendanceStudents.filter((s) => Number(s.present || 0) > 0).length,
+    absent: attendanceStudents.filter((s) => Number(s.absent || 0) > 0).length,
+    late: attendanceStudents.filter((s) => Number(s.late || 0) > 0).length,
+    permission: attendanceStudents.filter((s) => Number(s.permission || 0) > 0).length,
+  };
 
   return (
     <div className={styles.reportPage}>
@@ -381,8 +413,48 @@ const SmartReport = () => {
                 <Stat title="Absent" value={attendanceTotals.absent ?? 0} color="#c62828" />
                 <Stat title="Late" value={attendanceTotals.late ?? 0} color="#b26a00" />
                 <Stat title="Permission" value={attendanceTotals.permission ?? 0} color="#1565c0" />
+                <Stat title="Unmarked" value={attendanceUnmarked} color="#999" />
                 <Stat title="Attendance rate" value={`${attendanceRate.toFixed(0)}%`} color={rateColor(attendanceRate)} />
               </div>
+              <div style={{ margin: '0 24px 14px', fontSize: 11, color: '#777' }}>
+                Attendance rate = present ÷ (students × school days). This period has{' '}
+                <strong>{attendanceTotals.schoolDays || 0} school days</strong>,{' '}
+                <strong>{attendanceTotals.markedDays || attendanceDays.length} marked</strong>.
+              </div>
+
+              {ranking?.classes?.length > 0 && (
+                <div className={styles.section} style={{ margin: '0 24px 20px' }}>
+                  <h2>Class attendance ranking</h2>
+                  <p style={{ margin: '0 0 10px', fontSize: 11, color: '#777' }}>
+                    Highest present rate first. The arrow compares with the previous period
+                    ({ranking.previousFrom} to {ranking.previousTo}).
+                  </p>
+                  <div className={styles.tableContainer}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr><th>Rank</th><th>Class</th><th>Present</th><th>Absent</th><th>Rate</th><th>Previous</th><th>Move</th></tr>
+                      </thead>
+                      <tbody>
+                        {ranking.classes.map((cls) => (
+                          <tr key={cls.className}>
+                            <td><strong>#{cls.rank}</strong></td>
+                            <td><strong>{cls.className}</strong></td>
+                            <td className={styles.success}>{cls.present}</td>
+                            <td className={styles.danger}>{cls.absent}</td>
+                            <td className={Number(cls.rate) >= 85 ? styles.success : Number(cls.rate) >= 70 ? styles.warning : styles.danger}>
+                              <strong>{Number(cls.rate).toFixed(0)}%</strong>
+                            </td>
+                            <td>{cls.previousRank ? `#${cls.previousRank}` : 'New'}</td>
+                            <td style={{ fontWeight: 800, color: cls.movement > 0 ? '#2e7d32' : cls.movement < 0 ? '#c62828' : '#888' }}>
+                              {cls.movement > 0 ? `↑ ${cls.movement}` : cls.movement < 0 ? `↓ ${Math.abs(cls.movement)}` : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               {attendanceDays.length > 0 && (
                 <div className={styles.section} style={{ margin: '0 24px 20px' }}>
@@ -390,11 +462,9 @@ const SmartReport = () => {
                   <div style={{ display: 'flex', gap: 3, alignItems: 'flex-end', overflowX: 'auto', padding: '8px 4px 0' }}>
                     {attendanceDays.map((day) => {
                       const p = day.present || 0, a = day.absent || 0, l = day.late || 0, e = day.permission || 0;
-                      const total = p + a + l + e;
                       const h = (v) => `${Math.round((v / maxDay) * 140)}px`;
                       return (
                         <div key={day.date} style={{ minWidth: 34, textAlign: 'center' }}>
-                          <div style={{ fontSize: 9, color: '#888', fontWeight: 700 }}>{total}</div>
                           <div style={{ height: 145, width: 24, margin: '2px auto', background: '#f1f2f9', borderRadius: 6, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', overflow: 'hidden' }}>
                             {e > 0 && <div style={{ height: h(e), background: '#1565c0' }} />}
                             {l > 0 && <div style={{ height: h(l), background: '#e8872b' }} />}
@@ -413,6 +483,20 @@ const SmartReport = () => {
                     <Legend color="#e8872b" label="Late" />
                     <Legend color="#1565c0" label="Permission" />
                   </div>
+                  <div style={{ marginTop: 12 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1.5fr repeat(4, 40px)', gap: 4, fontSize: 10, fontWeight: 800, color: '#777', padding: '0 4px 4px' }}>
+                      <span>Date</span><span>P</span><span>A</span><span>L</span><span>E</span>
+                    </div>
+                    {attendanceDays.map((day) => (
+                      <div key={`row-${day.date}`} style={{ display: 'grid', gridTemplateColumns: '1.5fr repeat(4, 40px)', gap: 4, fontSize: 11, padding: '3px 4px', borderTop: '1px solid #f0f0f0' }}>
+                        <span style={{ fontWeight: 700 }}>{fullDate(day.date)} · {weekday(day.date)}</span>
+                        <span style={{ color: '#2e7d32', fontWeight: 800 }}>{day.present || 0}</span>
+                        <span style={{ color: '#c62828', fontWeight: 800 }}>{day.absent || 0}</span>
+                        <span style={{ color: '#b26a00', fontWeight: 800 }}>{day.late || 0}</span>
+                        <span style={{ color: '#1565c0', fontWeight: 800 }}>{day.permission || 0}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -429,17 +513,42 @@ const SmartReport = () => {
               )}
 
               <div className={styles.section} style={{ margin: '0 24px 24px' }}>
-                <h2><FiUsers /> Students ({attendanceStudents.length})</h2>
+                <h2><FiUsers /> Students ({attendanceVisible.length} of {attendanceStudents.length})</h2>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+                  {[['all', 'All'], ['absent', 'Absent'], ['present', 'Present'], ['late', 'Late'], ['permission', 'Permission']].map(([key, label]) => (
+                    <button key={key} onClick={() => setAttendanceFilter(key)}
+                      style={{
+                        ...pillStyle,
+                        padding: '7px 12px',
+                        background: attendanceFilter === key ? '#ff6b35' : '#fff',
+                        color: attendanceFilter === key ? '#fff' : '#555',
+                      }}>
+                      {label} ({attendanceCounts[key]})
+                    </button>
+                  ))}
+                  <input
+                    value={attendanceSearch}
+                    onChange={(e) => setAttendanceSearch(e.target.value)}
+                    placeholder="Search student by name…"
+                    style={{
+                      ...selectStyle, marginLeft: 'auto', minWidth: 220,
+                      color: '#222', background: '#fff',
+                    }}
+                  />
+                </div>
+                <p style={{ margin: '0 0 10px', fontSize: 11, color: '#777' }}>
+                  Rate = present ÷ school days in this period ({attendanceTotals.schoolDays || 0} days).
+                </p>
                 <div className={styles.tableContainer}>
                   <table className={styles.table}>
                     <thead>
                       <tr>
                         <th>#</th><th>Student</th><th>Present</th><th>Absent</th>
-                        <th>Late</th><th>Permission</th><th>Marked</th><th>Rate</th><th>Flags</th>
+                        <th>Late</th><th>Permission</th><th>Days marked</th><th>Rate</th><th>Flags</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {attendanceStudents.map((s, index) => (
+                      {attendanceVisible.map((s, index) => (
                         <Fragment key={s.schoolId || s.name || index}>
                           <tr style={{ cursor: 'pointer' }}
                             onClick={() => setOpenStudent(openStudent === (s.schoolId || s.name) ? null : (s.schoolId || s.name))}>
@@ -486,58 +595,128 @@ const SmartReport = () => {
 
       {tab === 'marks' && (
         <>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '0 24px 16px' }}>
-            <select value={markClass} onChange={(e) => setMarkClass(e.target.value)} style={selectStyle}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '0 24px 16px', alignItems: 'center' }}>
+            <select value={markClass} onChange={(e) => { setMarkClass(e.target.value); setMarkReports([]); setMarkSubject(''); }} style={selectStyle}>
               {classes.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <select value={markSubject} onChange={(e) => setMarkSubject(e.target.value)} style={selectStyle}>
-              {classSubjects.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <select value={markTerm} onChange={(e) => setMarkTerm(e.target.value)} style={selectStyle}>
               {Array.from({ length: termCount }, (_, i) => i + 1).map((term) => (
                 <option key={term} value={String(term)}>Term {term}</option>
               ))}
             </select>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {[['list', 'By Mark List'], ['component', 'By Component']].map(([key, label]) => (
+                <button key={key} onClick={() => setMarkMode(key)}
+                  style={{
+                    ...pillStyle,
+                    background: markMode === key ? '#ff6b35' : '#fff',
+                    color: markMode === key ? '#fff' : '#555',
+                  }}>{label}</button>
+              ))}
+            </div>
           </div>
 
-          {marksLoading ? <Loading /> : !markReport?.exists ? (
+          {marksLoading ? <Loading /> : markReports.length === 0 ? (
             <div className={styles.section} style={{ margin: '0 24px' }}>
-              <p style={{ color: '#777' }}>No mark list has been created for this class, subject and term yet.</p>
+              <p style={{ color: '#777' }}>No mark lists for this class and term yet.</p>
+            </div>
+          ) : markMode === 'list' ? (
+            <div className={styles.section} style={{ margin: '0 24px 24px' }}>
+              <h2>All mark lists for {markClass}</h2>
+              <p style={{ margin: '0 0 12px', fontSize: 11, color: '#777' }}>
+                Tap a mark list to see each component. Only entered scores are counted.
+              </p>
+              <div className={styles.tableContainer}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr><th>Mark list</th><th>Average</th><th>Pass rate</th><th>Complete</th><th>Incomplete</th><th>Weak components</th></tr>
+                  </thead>
+                  <tbody>
+                    {markReports.map((report) => (
+                      <tr key={report.subjectName} style={{ cursor: report.exists ? 'pointer' : 'default' }}
+                        onClick={() => {
+                          if (!report.exists) return;
+                          setMarkSubject(report.subjectName);
+                          setMarkMode('component');
+                        }}>
+                        <td><strong>{report.subjectName}</strong>{!report.exists && <span style={{ color: '#999', fontSize: 10 }}> (no mark list)</span>}</td>
+                        <td>{report.exists ? Number(report.stats?.average || 0).toFixed(1) : '-'}</td>
+                        <td className={report.exists && Number(report.stats?.passRate) >= 50 ? styles.success : styles.danger}>
+                          {report.exists ? `${Number(report.stats?.passRate || 0).toFixed(0)}%` : '-'}
+                        </td>
+                        <td>{report.exists ? report.stats?.complete ?? 0 : '-'}</td>
+                        <td className={report.exists && Number(report.stats?.partial) > 0 ? styles.warning : ''}>
+                          {report.exists ? report.stats?.partial ?? 0 : '-'}
+                        </td>
+                        <td style={{ fontSize: 11, color: '#c62828' }}>
+                          {report.exists ? (report.stats?.lowComponents || []).join(', ') : '-'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : !markReport?.exists ? (
+            <div className={styles.section} style={{ margin: '0 24px' }}>
+              <p style={{ color: '#777' }}>This subject has no mark list for the selected term.</p>
             </div>
           ) : (
             <>
-              <div className={styles.summaryCards} style={{ margin: '0 24px 20px' }}>
-                <Stat title="Average" value={markStats.average ?? 0} />
-                <Stat title="Pass rate" value={`${Number(markStats.passRate || 0).toFixed(0)}%`}
-                  color={rateColor(Number(markStats.passRate || 0))} />
-                <Stat title="Highest" value={markStats.highest ?? 0} color="#2e7d32" />
-                <Stat title="Lowest" value={markStats.lowest ?? 0} color="#c62828" />
-                <Stat title="Marked" value={`${markStats.marked ?? 0}/${markStats.students ?? 0}`} />
-                <Stat title="Below pass" value={markStats.lowStudents ?? 0} color="#c62828" />
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '0 24px 14px' }}>
+                <select value={markSubject} onChange={(e) => setMarkSubject(e.target.value)} style={selectStyle}>
+                  {markReports.filter((r) => r.exists).map((r) => (
+                    <option key={r.subjectName} value={r.subjectName}>{r.subjectName}</option>
+                  ))}
+                </select>
+                <span style={{ fontSize: 11, color: '#777' }}>{markClass} · Term {markTerm}</span>
               </div>
 
+              <div className={styles.summaryCards} style={{ margin: '0 24px 20px' }}>
+                <Stat title="Average" value={(markStats.complete ?? 0) > 0 ? markStats.average ?? 0 : '-'} />
+                <Stat title="Pass rate" value={(markStats.complete ?? 0) > 0 ? `${Number(markStats.passRate || 0).toFixed(0)}%` : '-'}
+                  color={rateColor(Number(markStats.passRate || 0))} />
+                <Stat title="Highest" value={(markStats.complete ?? 0) > 0 ? markStats.highest ?? 0 : '-'} color="#2e7d32" />
+                <Stat title="Lowest" value={(markStats.complete ?? 0) > 0 ? markStats.lowest ?? 0 : '-'} color="#c62828" />
+                <Stat title="Complete" value={markStats.complete ?? 0} color="#2e7d32" />
+                <Stat title="Incomplete" value={markStats.partial ?? 0} color="#b26a00" />
+              </div>
+
+              {(markStats.complete ?? 0) === 0 && (
+                <div style={{ margin: '0 24px 14px', padding: '10px 14px', borderRadius: 10, background: '#fff8e6', color: '#8a5a00', fontSize: 12, fontWeight: 600 }}>
+                  No student has all components filled yet. Incomplete students are not graded as Poor.
+                </div>
+              )}
+
               <div className={styles.section} style={{ margin: '0 24px 20px' }}>
-                <h2>Component performance vs maximum</h2>
-                {components.map((component) => (
-                  <div key={component.name} style={{ marginBottom: 14 }}>
-                    <div style={rowBetween}>
-                      <div>
-                        <strong>{component.name}</strong>
-                        {component.low && <span style={lowBadge}>LOW</span>}
+                <h2>Component performance</h2>
+                <p style={{ margin: '0 0 12px', fontSize: 11, color: '#777' }}>
+                  Average of entered scores only. Blank cells are not treated as zero.
+                </p>
+                {components.map((component) => {
+                  const entered = Number(component.markedCount || 0);
+                  const low = component.low === true && entered > 0;
+                  return (
+                    <div key={component.name} style={{ marginBottom: 14 }}>
+                      <div style={rowBetween}>
+                        <div>
+                          <strong>{String(component.name).replace(/_/g, ' ')}</strong>
+                          {low && <span style={lowBadge}>LOW</span>}
+                        </div>
+                        <div style={{ fontWeight: 900, color: entered > 0 ? rateColor(component.rate) : '#999' }}>
+                          {entered > 0 ? `${Number(component.average).toFixed(2)} out of ${Number(component.max).toFixed(0)}` : 'No scores'}
+                        </div>
                       </div>
-                      <div style={{ fontWeight: 900, color: rateColor(component.rate) }}>
-                        {component.average} / {component.max}
+                      <div style={barTrack}>
+                        <div style={{ ...barFill, width: `${entered > 0 ? Math.min(100, component.rate) : 0}%`, background: rateColor(component.rate) }} />
+                      </div>
+                      <div style={{ ...rowBetween, fontSize: 10, color: '#777', marginTop: 3 }}>
+                        <span>{entered > 0 ? `${Number(component.rate || 0).toFixed(1)}% of maximum · ${entered} entered` : 'No student entered this component'}</span>
+                        {entered > 0 && <span>Highest {component.highest} · Lowest {component.lowest}</span>}
                       </div>
                     </div>
-                    <div style={barTrack}>
-                      <div style={{ ...barFill, width: `${Math.min(100, component.rate)}%`, background: rateColor(component.rate) }} />
-                    </div>
-                    <div style={{ ...rowBetween, fontSize: 10, color: '#777', marginTop: 3 }}>
-                      <span>{Number(component.rate || 0).toFixed(1)}% of max</span>
-                      <span>High {component.highest} · Low {component.lowest} · {component.lowCount} low</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className={styles.section} style={{ margin: '0 24px 24px' }}>
@@ -545,7 +724,7 @@ const SmartReport = () => {
                 <div className={styles.tableContainer}>
                   <table className={styles.table}>
                     <thead>
-                      <tr><th>Student</th><th>Total / 100</th><th>Grade</th><th>Status</th><th>Low components</th></tr>
+                      <tr><th>Student</th><th>Total / 100</th><th>Grade</th><th>Status</th><th>Details</th></tr>
                     </thead>
                     <tbody>
                       {markStudents.map((student) => (
@@ -554,9 +733,9 @@ const SmartReport = () => {
                             onClick={() => setOpenMarkStudent(openMarkStudent === student.studentName ? null : student.studentName)}>
                             <td><strong>{student.studentName}</strong></td>
                             <td><strong>{student.marked ? Number(student.total).toFixed(1) : '-'}</strong></td>
-                            <td>{student.grade || '-'}</td>
-                            <td className={student.passStatus === 'Pass' ? styles.success : styles.danger}>
-                              {student.marked ? student.passStatus : 'Unmarked'}
+                            <td>{student.complete ? student.grade : student.marked ? 'Incomplete' : '-'}</td>
+                            <td className={student.complete ? (student.passStatus === 'Pass' ? styles.success : styles.danger) : styles.warning}>
+                              {student.marked ? (student.complete ? student.passStatus : `${student.componentsEntered}/${student.componentsRequired} filled`) : 'Unmarked'}
                             </td>
                             <td style={{ fontSize: 11, color: '#c62828' }}>
                               {(student.lowComponents || []).join(', ')}
@@ -569,12 +748,12 @@ const SmartReport = () => {
                                   {(student.scores || []).map((score) => (
                                     <div key={score.name} style={{
                                       padding: '8px 10px', borderRadius: 8, background: '#fff',
-                                      border: `1px solid ${score.low ? '#f3b4b4' : '#e6e8f0'}`, minWidth: 140,
+                                      border: `1px solid ${score.low && student.complete ? '#f3b4b4' : '#e6e8f0'}`, minWidth: 140,
                                     }}>
-                                      <div style={{ fontSize: 11, color: '#666' }}>{score.name}</div>
-                                      <div style={{ fontWeight: 900, color: score.low ? '#c62828' : '#222' }}>
+                                      <div style={{ fontSize: 11, color: '#666' }}>{String(score.name).replace(/_/g, ' ')}</div>
+                                      <div style={{ fontWeight: 900, color: score.low && student.complete ? '#c62828' : '#222' }}>
                                         {Number(score.value).toFixed(1)} / {Number(score.max).toFixed(0)}
-                                        {score.low && <span style={{ ...lowBadge, marginLeft: 6 }}>LOW</span>}
+                                        {score.low && student.complete && <span style={{ ...lowBadge, marginLeft: 6 }}>LOW</span>}
                                       </div>
                                     </div>
                                   ))}
