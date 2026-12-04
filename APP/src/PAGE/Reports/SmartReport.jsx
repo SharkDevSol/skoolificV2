@@ -66,6 +66,18 @@ const rangeLabel = (period, anchor) => {
 
 const rateColor = (rate) => (rate >= 85 ? '#2e7d32' : rate >= 70 ? '#b26a00' : '#c62828');
 
+const imageDataUri = (raw) => {
+  const value = String(raw || '');
+  if (!value) return '';
+  if (value.startsWith('data:')) return value;
+  const mime = value.startsWith('iVBOR') ? 'image/png'
+    : value.startsWith('/9j/') ? 'image/jpeg'
+      : value.startsWith('R0lGOD') ? 'image/gif'
+        : value.startsWith('UklGR') ? 'image/webp'
+          : 'image/jpeg';
+  return `data:${mime};base64,${value}`;
+};
+
 const SmartReport = () => {
   const navigate = useNavigate();
   const [tab, setTab] = useState('attendance');
@@ -634,6 +646,13 @@ const SmartReport = () => {
                                   <div style={{ fontWeight: 800, marginBottom: 8 }}>
                                     Scores for {homeworkDetail.title}
                                   </div>
+                                  {homeworkDetail.image_data && (
+                                    <img
+                                      src={imageDataUri(homeworkDetail.image_data)}
+                                      alt="Homework"
+                                      style={{ maxWidth: '100%', maxHeight: 260, borderRadius: 10, marginBottom: 10, border: '1px solid #e6e8f0' }}
+                                    />
+                                  )}
                                   {homeworkDetail.scores?.length ? (
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                                       {homeworkDetail.scores.map((score) => (

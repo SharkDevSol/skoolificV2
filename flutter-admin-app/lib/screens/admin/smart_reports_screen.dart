@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../core/services/smart_service.dart';
@@ -1117,6 +1119,11 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                 '${item['class_name']} · ${item['subject_name']} · ${_fullDate(item['homework_date'])} · Max ${max.toStringAsFixed(0)}',
                 style: const TextStyle(
                     fontSize: 11, color: AppColors.textSecondary)),
+            if ((detail?['image_data']?.toString() ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: _homeworkImage('${detail!['image_data']}'),
+              ),
             const SizedBox(height: 12),
             if (error != null)
               Text(error, style: const TextStyle(color: AppColors.danger))
@@ -1241,6 +1248,24 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
           style: TextStyle(
               fontSize: 9, fontWeight: FontWeight.w800, color: color)),
     );
+  }
+
+  Widget _homeworkImage(String raw) {
+    try {
+      final clean = raw.contains(',') ? raw.split(',').last : raw;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.memory(
+          base64Decode(clean),
+          width: double.infinity,
+          height: 160,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
+      );
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
   }
 
   Widget _error(String message, Future<void> Function() retry) => AppCard(

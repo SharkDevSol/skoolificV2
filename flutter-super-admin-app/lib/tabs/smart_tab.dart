@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -1077,6 +1079,11 @@ class _SmartTabState extends State<SmartTab> {
               '${item['class_name']} · ${item['subject_name']} · ${_fullDate(item['homework_date'])} · Max ${max.toStringAsFixed(0)}',
               style: TextStyle(fontSize: 11, color: c.muted),
             ),
+            if ((detail?['image_data']?.toString() ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: _homeworkImage('${detail!['image_data']}'),
+              ),
             const SizedBox(height: 10),
             if (error != null)
               Text(error,
@@ -1126,5 +1133,23 @@ class _SmartTabState extends State<SmartTab> {
         ),
       ),
     );
+  }
+
+  Widget _homeworkImage(String raw) {
+    try {
+      final clean = raw.contains(',') ? raw.split(',').last : raw;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.memory(
+          base64Decode(clean),
+          width: double.infinity,
+          height: 160,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
+      );
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
   }
 }
