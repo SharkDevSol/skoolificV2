@@ -91,7 +91,7 @@ class _HomeworkTabState extends State<HomeworkTab> {
   }
 
   Future<void> _openHomework(Map<String, dynamic> item) async {
-    final changed = await Navigator.push<bool>(
+    await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => HomeworkPlayScreen(
@@ -100,7 +100,9 @@ class _HomeworkTabState extends State<HomeworkTab> {
         ),
       ),
     );
-    if (changed == true) _load();
+    // Always refresh: scores may have changed even when the page is closed
+    // with the header back button (which does not send a result).
+    _load();
   }
 
   Future<void> _delete(Map<String, dynamic> item) async {
