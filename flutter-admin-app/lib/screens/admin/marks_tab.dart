@@ -133,7 +133,12 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
     final raw = name.trim();
     // Arabic / Amharic component names must keep their letters. Stripping
     // them produced keys "", "1", "2" and blank mark inputs.
-    if (!RegExp(r'[a-zA-Z]').hasMatch(raw)) return raw;
+    if (!RegExp(r'[a-zA-Z]').hasMatch(raw)) {
+      return raw
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^\w\u0600-\u06FF\u1200-\u137F_]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+    }
     var key = raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
     key = key.replaceAll(RegExp(r'^_+|_+$'), '');
     return key.isEmpty ? raw : key;
