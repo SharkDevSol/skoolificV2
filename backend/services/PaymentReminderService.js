@@ -234,6 +234,12 @@ async function runReminderSweep(options = {}) {
         }
 
         for (const student of students) {
+          // Explicit guard: free students never receive payment reminders.
+          if (student.is_free === true || String(student.is_free).toLowerCase() === 'true') {
+            summaryByDb[dbName].skipped++;
+            totalSkipped++;
+            continue;
+          }
           const rawPhone = student.guardian_phone;
           if (!rawPhone || String(rawPhone).trim().length < 9) continue;
 
