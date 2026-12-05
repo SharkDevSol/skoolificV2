@@ -558,7 +558,7 @@ class CircleLogo extends StatelessWidget {
       width: 64,
       height: 64,
       child: Image.asset(
-        'assets/images/skoolific.png',
+        kNoble ? AppBrand.logo : 'assets/images/skoolific.png',
         width: 64,
         height: 64,
         fit: BoxFit.contain,
