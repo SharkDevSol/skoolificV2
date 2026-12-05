@@ -491,7 +491,7 @@ class _SubjectCard extends StatelessWidget {
                         style: TextStyle(fontSize: 13, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.7)),
                       ),
                       TextSpan(
-                        text: e.value.toString(),
+                        text: _withMax(mark, e),
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: theme.textTheme.bodyLarge?.color),
                       ),
                     ],
@@ -529,6 +529,16 @@ class _SubjectCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _withMax(Mark mark, MapEntry<String, dynamic> entry) {
+    final rawMax = mark.maxMarks[entry.key];
+    final max = rawMax is num ? rawMax.toDouble() : double.tryParse('${rawMax ?? ''}') ?? 0;
+    if (max <= 0) return entry.value.toString();
+    final maxText = max.truncateToDouble() == max
+        ? max.toStringAsFixed(0)
+        : max.toStringAsFixed(1);
+    return '${entry.value} / $maxText';
   }
 
   String _pretty(String k) {

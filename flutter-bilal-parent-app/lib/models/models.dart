@@ -95,6 +95,7 @@ class Mark {
   final String passStatus;
   final double total;
   final Map<String, dynamic> details;
+  final Map<String, dynamic> maxMarks;
 
   Mark({
     required this.ward,
@@ -104,6 +105,7 @@ class Mark {
     required this.passStatus,
     required this.total,
     required this.details,
+    this.maxMarks = const {},
   });
 
   factory Mark.fromJson(Map<String, dynamic> j) => Mark(
@@ -114,6 +116,11 @@ class Mark {
         passStatus: j['pass_status']?.toString() ?? j['passStatus']?.toString() ?? 'Pass',
         total: _toDouble(j['total']),
         details: j['details'] is Map ? Map<String, dynamic>.from(j['details']) : {},
+        maxMarks: j['maxMarks'] is Map
+            ? Map<String, dynamic>.from(j['maxMarks'])
+            : (j['max_marks'] is Map
+                ? Map<String, dynamic>.from(j['max_marks'])
+                : {}),
       );
 }
 

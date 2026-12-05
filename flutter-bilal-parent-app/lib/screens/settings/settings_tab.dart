@@ -99,11 +99,10 @@ class SettingsTab extends StatelessWidget {
               // pushAndRemoveUntil alone duplicated the login (blank card).
               await PushService.unregister();
               await provider.logout();
-              Navigator.of(context, rootNavigator: true)
-                  .pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
-                (r) => false,
-              );
+              if (context.mounted) {
+                Navigator.of(context, rootNavigator: true)
+                    .popUntil((route) => route.isFirst);
+              }
             },
           ),
         ],

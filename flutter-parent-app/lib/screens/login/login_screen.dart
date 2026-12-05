@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/config/app_flavor.dart';
+import '../../core/config/app_brand.dart';
 import '../../core/services/storage_service.dart' as storage;
 import '../../core/services/api_service.dart' as api_svc;
 import '../../core/services/push_service.dart';
@@ -43,7 +45,11 @@ class _LoginScreenState extends State<LoginScreen> {
     // FIX 9: branch code ALWAYS prefilled after first login
     final savedBranch = storage.StorageService.savedBranchCode;
     if (savedBranch != null && savedBranch.isNotEmpty) {
-      _branchCtrl.text = savedBranch;
+      _branchCtrl.text = kBranchOptions.contains(savedBranch)
+          ? savedBranch
+          : kDefaultBranch;
+    } else {
+      _branchCtrl.text = kDefaultBranch;
     }
     if (_remember) {
       // FIX 8: username AND password restored
@@ -548,27 +554,14 @@ class CircleLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       width: 64,
       height: 64,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipOval(
-        child: Image.asset(
-          'assets/images/skoolific.png', // FIX 4: Skoolific logo (was IQRA)
-          width: 56,
-          height: 56,
-          fit: BoxFit.contain,
-        ),
+      child: Image.asset(
+        'assets/images/skoolific.png',
+        width: 64,
+        height: 64,
+        fit: BoxFit.contain,
       ),
     );
   }
@@ -705,11 +698,8 @@ class _LoginCardState extends State<_LoginCard> {
                   const SizedBox(height: 20),
                 ],
 
-                // Branch Code field (1.3 modern style)
-                _ModernField(
-                  icon: Icons.account_balance_outlined,
-                  label: tr(context, 'branch_code'),
-                  placeholder: tr(context, 'enter_branch'),
+                // Branch Code — select from the branch list
+                _BranchField(
                   controller: widget.branchCtrl,
                   onChanged: widget.onBranchChanged,
                   error: widget.branchError,
@@ -888,6 +878,118 @@ class _InlineError extends StatelessWidget {
 
 /// 1.3: Modern input field — floating label above, icon chip, filled surface,
 /// focus glow, subtle elevation. Dark-mode aware colors (1.2 fix).
+class _BranchField extends StatefulWidget {
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final String? error;
+
+  const _BranchField({
+    required this.controller,
+    required this.onChanged,
+    this.error,
+  });
+
+  @override
+  State<_BranchField> createState() => _BranchFieldState();
+}
+
+class _BranchFieldState extends State<_BranchField> {
+  late String _value;
+
+  @override
+  void initState() {
+    super.initState();
+    _value = kBranchOptions.contains(widget.controller.text)
+        ? widget.controller.text
+        : (kBranchOptions.isNotEmpty ? kBranchOptions.first : kDefaultBranch);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasError = widget.error != null && widget.error!.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr(context, 'branch_code'),
+          style: TextStyle(
+            color: isDark ? Colors.white : AppColors.text,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (hasError) ...[
+          const SizedBox(height: 2),
+          Text(widget.error!,
+              style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? const Color(0xFFE8A87C) : AppColors.primary)),
+        ],
+        const SizedBox(height: 8),
+        Container(
+          height: 44,
+          padding: const EdgeInsets.only(left: 6, right: 12),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF7F8FC),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: hasError
+                    ? (isDark ? const Color(0xFFE8A87C) : AppColors.primary)
+                    : (isDark ? const Color(0xFF3A3A3A) : AppColors.border),
+                width: 1.2),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(Icons.account_balance_outlined,
+                    size: 17,
+                    color: isDark ? Colors.grey.shade300 : AppColors.textMuted),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _value,
+                    items: kBranchOptions
+                        .map((code) => DropdownMenuItem(
+                              value: code,
+                              child: Text(code,
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark
+                                          ? Colors.white
+                                          : AppColors.text)),
+                            ))
+                        .toList(),
+                    onChanged: (selected) {
+                      if (selected == null) return;
+                      setState(() => _value = selected);
+                      widget.controller.text = selected;
+                      widget.onChanged(selected);
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ModernField extends StatefulWidget {
   final IconData icon;
   final String label;
@@ -1016,8 +1118,13 @@ class _ModernFieldState extends State<_ModernField> {
                     controller: widget.controller,
                     obscureText: widget.obscure,
                     onChanged: widget.onChanged,
+                    maxLines: 1,
+                    textDirection: TextDirection.ltr,
+                    textAlignVertical: TextAlignVertical.center,
+                    textInputAction: TextInputAction.next,
+                    scrollPhysics: const BouncingScrollPhysics(),
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 14,
                       color: typedColor,
                       fontWeight: FontWeight.w600,
                     ),

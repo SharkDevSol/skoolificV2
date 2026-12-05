@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+import '../core/config/app_brand.dart';
 import '../core/l10n/app_localizations.dart';
 
 /// FIX 6/7: shared header for sub-pages (Messages, Eval Book, Discipline...)
@@ -42,7 +43,7 @@ class PageHeader extends StatelessWidget {
             child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
           ),
           const SizedBox(width: 10),
-          Image.asset('assets/images/logo.png', width: 30, height: 30),
+          Image.asset(AppBrand.logo, width: 30, height: 30),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

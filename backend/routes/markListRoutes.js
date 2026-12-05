@@ -1114,7 +1114,7 @@ const handleGetMarkList = async (req, res) => {
     );
     const markRows = markListResult.rows || [];
 
-    const norm = (v) => String(v ?? '').trim().toLowerCase();
+    const norm = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
     // Students on the roster with no mark row yet (new students), and mark
     // rows whose student is no longer on the roster (left/deactivated/renamed).
@@ -1189,20 +1189,10 @@ const handleGetMarkList = async (req, res) => {
       }
     }
 
-    // Remove rows for students who are no longer on the roster
-    let studentsRemoved = 0;
-    for (const orphan of orphanRows) {
-      if (renamedRowIds.has(orphan.id)) continue;
-      try {
-        await client.query(
-          `DELETE FROM ${schemaName}.${tableName} WHERE id = $1`,
-          [orphan.id]
-        );
-        studentsRemoved++;
-      } catch (deleteErr) {
-        console.warn(`[MarkList] Could not remove "${orphan.student_name}" from ${schemaName}.${tableName}:`, deleteErr.message);
-      }
-    }
+    // Do NOT delete rows whose student is no longer on the roster: those rows
+    // hold marks and history. The response is built from the live roster, so
+    // they stay invisible without losing data.
+    const studentsRemoved = 0;
     
     // Get updated mark list data (only active students)
     const result = await client.query(
@@ -1418,23 +1408,33 @@ router.put('/update-marks', async (req, res) => {
     
     const updateRes = await client.query(updateQuery, updateValues);
 
-    if (updateRes.rowCount === 0) {
+    let savedRows = updateRes.rowCount;
+    if (savedRows === 0) {
       // The cached row id no longer exists (the mark list was re-synced).
-      // Fall back to the student name when the client sends one, so the marks
-      // are not silently dropped.
+      // Fall back to the student name so the marks are not silently dropped.
       const fallbackName = req.body?.studentName || req.body?.student_name;
       if (fallbackName) {
         const byName = await client.query(
-          `SELECT id FROM ${schemaName}.${tableName} WHERE LOWER(TRIM(student_name)) = LOWER(TRIM($1)) LIMIT 1`,
-          [fallbackName]
+          `SELECT id FROM ${schemaName}.${tableName}
+           WHERE LOWER(REGEXP_REPLACE(BTRIM(student_name), '[[:space:]]+', ' ', 'g')) = $1 LIMIT 1`,
+          [String(fallbackName).trim().toLowerCase().replace(/\s+/g, ' ')]
         );
         if (byName.rows.length > 0) {
           updateValues[updateValues.length - 1] = byName.rows[0].id;
-          await client.query(updateQuery, updateValues);
+          const retryRes = await client.query(updateQuery, updateValues);
+          savedRows = retryRes.rowCount;
         }
       }
     }
-    
+
+    if (savedRows === 0) {
+      await client.query('ROLLBACK');
+      return res.status(422).json({
+        error: 'Marks were not saved: this student is no longer in the mark list. Refresh the list and try again.',
+        updatedCount: 0
+      });
+    }
+
     await client.query('COMMIT');
     res.json({ message: 'Marks updated successfully', total, passStatus });
 
@@ -1671,7 +1671,11 @@ router.get('/teacher-mark-lists/:teacherName', async (req, res) => {
     const db = req.branchPool || pool;
     // Get teacher's assigned subject-class combinations
     const assignmentsResult = await db.query(
-      'SELECT subject_class FROM subjects_of_school_schema.teachers_subjects WHERE LOWER(TRIM(teacher_name)) = LOWER(TRIM($1))',
+      `SELECT DISTINCT ts.subject_class
+         FROM subjects_of_school_schema.teachers_subjects ts
+         JOIN subjects_of_school_schema.subject_class_mappings m
+           ON LOWER(TRIM(m.subject_class)) = LOWER(TRIM(ts.subject_class))
+        WHERE LOWER(TRIM(ts.teacher_name)) = LOWER(TRIM($1))`,
       [teacherName]
     );
     
@@ -2271,6 +2275,8 @@ router.post('/bulk-update-marks', async (req, res) => {
     let updatedCount = 0;
     let skippedCount = 0;
     let ignoredCount = 0;
+    const skippedNames = [];
+    const ignoredNames = [];
     const notifyList = [];
     const changedOnly = req.body.changedOnly === true;
     let _hidden = { enabled: false, hiddenNames: new Set(), hiddenIds: new Set() };
@@ -2304,17 +2310,18 @@ router.post('/bulk-update-marks', async (req, res) => {
       if (_hidden.enabled) {
         const _nm = String(studentName).trim().toLowerCase();
         const _sid = studentMarks.school_id || studentMarks.studentId;
-        if ((_nm && _hidden.hiddenNames.has(_nm)) || (_sid && _hidden.hiddenIds.has(String(_sid).trim()))) { ignoredCount++; continue; }
+        if ((_nm && _hidden.hiddenNames.has(_nm)) || (_sid && _hidden.hiddenIds.has(String(_sid).trim()))) { ignoredCount++; ignoredNames.push(studentName); continue; }
       }
       
       // Find the student by NAME first. Mark tables have no student-id
       // column, so their row ids are not stable across add/remove — trusting
       // the cached id can write the marks to the wrong student.
+      const normalizedName = String(studentName).trim().toLowerCase().replace(/\s+/g, ' ');
       let studentResult = await client.query(
-        `SELECT id, total FROM ${schemaName}.${tableName} 
-         WHERE LOWER(TRIM(student_name)) = LOWER(TRIM($1))
+        `SELECT id, total FROM ${schemaName}.${tableName}
+         WHERE LOWER(REGEXP_REPLACE(BTRIM(student_name), '[[:space:]]+', ' ', 'g')) = $1
          LIMIT 1`,
-        [studentName]
+        [normalizedName]
       );
 
       if (studentResult.rows.length === 0 && studentMarks.studentId) {
@@ -2332,16 +2339,41 @@ router.post('/bulk-update-marks', async (req, res) => {
 
       if (studentId === null) {
         // The student is not in this mark list yet (added to the class after
-        // the form was created) — create the row instead of dropping the marks.
+        // the form was created). Use the live roster's exact name and its
+        // age/gender, so the row matches the roster on the next GET and is
+        // never treated as an orphan.
+        let insertName = studentName;
+        let insertAge = null;
+        let insertGender = null;
+        try {
+          const classTableRes = await client.query(
+            `SELECT table_name FROM information_schema.tables
+              WHERE table_schema = 'classes_schema' AND LOWER(table_name) = LOWER($1) LIMIT 1`,
+            [className]
+          );
+          if (classTableRes.rows.length > 0) {
+            const rosterRes = await client.query(
+              `SELECT student_name, age, gender FROM classes_schema."${classTableRes.rows[0].table_name}"
+                WHERE LOWER(REGEXP_REPLACE(BTRIM(student_name), '[[:space:]]+', ' ', 'g')) = $1 LIMIT 1`,
+              [normalizedName]
+            );
+            if (rosterRes.rows.length > 0) {
+              insertName = rosterRes.rows[0].student_name;
+              insertAge = rosterRes.rows[0].age;
+              insertGender = rosterRes.rows[0].gender;
+            }
+          }
+        } catch (_) {}
         try {
           const inserted = await client.query(
-            `INSERT INTO ${schemaName}.${tableName} (student_name) VALUES ($1) RETURNING id`,
-            [studentName]
+            `INSERT INTO ${schemaName}.${tableName} (student_name, age, gender) VALUES ($1, $2, $3) RETURNING id`,
+            [insertName, insertAge, insertGender]
           );
           if (inserted.rows.length > 0) studentId = inserted.rows[0].id;
         } catch (insertErr) {
           console.log(`Could not add student "${studentName}": ${insertErr.message}`);
           skippedCount++;
+          skippedNames.push(studentName);
           continue;
         }
       }
@@ -2380,6 +2412,7 @@ router.post('/bulk-update-marks', async (req, res) => {
       const dbHasMarks = markColumns.some(col => Number(current[col] || 0) > 0);
       if (!changedOnly && allZero && dbHasMarks) {
         ignoredCount++;
+        ignoredNames.push(studentName);
         continue;
       }
 
@@ -2396,7 +2429,7 @@ router.post('/bulk-update-marks', async (req, res) => {
         updateValues.push(merged[p.column]);
       }
 
-      if (updateColumns.length === 0) { skippedCount++; continue; }
+      if (updateColumns.length === 0) { skippedCount++; skippedNames.push(studentName); continue; }
 
       // Ensure total doesn't exceed 100
       let total = 0;
@@ -2431,14 +2464,21 @@ router.post('/bulk-update-marks', async (req, res) => {
       }
     }
     
-    if (marksData.length > 0 && updatedCount === 0 && ignoredCount === 0) {
+    if (marksData.length > 0 && updatedCount === 0) {
       await client.query('ROLLBACK');
+      let reason = 'No marks were saved. The subject/class mark columns could not be matched.';
+      if (ignoredCount > 0) {
+        reason = `No marks were saved: ${ignoredCount} student(s) are hidden by the unpaid-fees rule. Ask the admin to add an exemption or record the payment.`;
+      } else if (skippedCount > 0) {
+        reason = `No marks were saved for ${skippedCount} student(s). Refresh the list and retry.`;
+      }
       return res.status(422).json({
-        error: skippedCount > 0
-          ? `Some marks could not be saved (${skippedCount} row(s)). Please retry.`
-          : 'No marks were saved. The subject/class mark columns could not be matched.',
+        error: reason,
         updatedCount,
-        skippedCount
+        skippedCount,
+        ignoredCount,
+        skippedNames,
+        ignoredNames
       });
     }
 
@@ -2468,10 +2508,17 @@ router.post('/bulk-update-marks', async (req, res) => {
       } catch (_) {}
     })();
 
-    res.json({ 
-      message: `Bulk update completed successfully. ${updatedCount} students updated.`,
-      updatedCount: updatedCount + ignoredCount,
-      ignored: ignoredCount
+    if (skippedCount > 0 || ignoredCount > 0) {
+      console.log(`[bulk-marks] partial save ${subjectName}/${className}/T${termNumber}: updated=${updatedCount} skipped=${skippedCount} ignored=${ignoredCount} skippedNames=${JSON.stringify(skippedNames)} ignoredNames=${JSON.stringify(ignoredNames)}`);
+    }
+    res.json({
+      message: `Bulk update completed. ${updatedCount} of ${marksData.length} students updated.`,
+      updatedCount,
+      skippedCount,
+      ignoredCount,
+      skippedNames,
+      ignoredNames,
+      partial: (skippedCount + ignoredCount) > 0
     });
   } catch (error) {
     await client.query('ROLLBACK');
@@ -2982,11 +3029,23 @@ router.get('/guardian-marks/:guardianUsername', async (req, res) => {
       });
     }
     
-    // Get all subjects
-    const subjectsResult = await client.query(
-      'SELECT subject_name FROM subjects_of_school_schema.subjects ORDER BY subject_name'
+    // Only subjects that are currently mapped to each ward's class. Using
+    // every global subject made old/deleted subjects (Amharic on G8, Tarbia on
+    // G9, ...) keep appearing in parent marks and report cards.
+    const mappingResult = await client.query(
+      'SELECT class_name, subject_name FROM subjects_of_school_schema.subject_class_mappings'
     ).catch(() => ({ rows: [] }));
-    const subjects = subjectsResult.rows.map(r => r.subject_name);
+    const subjectsByClass = new Map();
+    const allSubjects = new Set();
+    for (const row of mappingResult.rows) {
+      const cls = String(row.class_name || '').trim().toLowerCase();
+      const subject = String(row.subject_name || '').trim();
+      if (!cls || !subject) continue;
+      if (!subjectsByClass.has(cls)) subjectsByClass.set(cls, []);
+      if (!subjectsByClass.get(cls).includes(subject)) subjectsByClass.get(cls).push(subject);
+      allSubjects.add(subject);
+    }
+    const subjects = [...allSubjects].sort();
     
     // Get term count
     const configResult = await client.query(
@@ -2998,7 +3057,8 @@ router.get('/guardian-marks/:guardianUsername', async (req, res) => {
     const marksData = [];
     
     for (const ward of wards) {
-      for (const subjectName of subjects) {
+      const wardSubjects = subjectsByClass.get(String(ward.class || '').trim().toLowerCase()) || [];
+      for (const subjectName of wardSubjects) {
         const schemaName = await resolveSubjectSchema(client, subjectName);
         
         for (let term = 1; term <= termCount; term++) {
@@ -3023,6 +3083,7 @@ router.get('/guardian-marks/:guardianUsername', async (req, res) => {
               if (marksResult.rows.length > 0) {
                 const mark = marksResult.rows[0];
                 let details = mark;
+                let maxMarks = {};
                 try {
                   const cfg = await client.query(
                     `SELECT mark_components FROM ${schemaName}.form_config WHERE LOWER(class_name) = LOWER($1) AND term_number = $2 LIMIT 1`,
@@ -3030,21 +3091,38 @@ router.get('/guardian-marks/:guardianUsername', async (req, res) => {
                   );
                   const comps = Array.isArray(cfg.rows[0]?.mark_components) ? cfg.rows[0].mark_components : [];
                   if (comps.length) {
-                    const norm = (v) => String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const norm = (v) => String(v == null ? '' : v)
+                      .toLowerCase()
+                      .replace(/[^a-z0-9\u0600-\u06FF\u1200-\u137F]/g, '');
+                    const componentKey = (name) => {
+                      const raw = String(name || '').trim();
+                      // Keep Arabic/Amharic names intact; only slug ASCII
+                      // names such as "Practical_1" / "Test 1".
+                      if (!/[a-z]/i.test(raw)) return raw;
+                      const ascii = raw
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '_')
+                        .replace(/^_+|_+$/g, '');
+                      return ascii || raw;
+                    };
                     const rowNorm = {};
                     Object.entries(mark).forEach(([k, v]) => { rowNorm[norm(k)] = v; });
                     const filtered = {};
+                    maxMarks = {};
                     for (const comp of comps) {
                       const name = typeof comp === 'string' ? comp : comp?.name;
                       if (!name) continue;
-                      const key = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+                      const key = componentKey(name);
                       const n = norm(name);
-                      let value = rowNorm[n];
+                      let value = mark[name];
+                      if (value === undefined) value = mark[key];
+                      if (value === undefined) value = rowNorm[n];
                       if (value === undefined && n === 'exercisebook') value = rowNorm['execisebook'];
                       if (value === undefined && n === 'finalexam') value = rowNorm['final'];
                       if (value === undefined && n === 'test1') value = rowNorm['test_1'];
                       if (value === undefined && n === 'test2') value = rowNorm['test_2'];
                       filtered[key] = value === undefined || value === null ? 0 : value;
+                      maxMarks[key] = Number(comp?.percentage) || 0;
                     }
                     details = filtered;
                   }
@@ -3056,7 +3134,8 @@ router.get('/guardian-marks/:guardianUsername', async (req, res) => {
                   term: term,
                   total: mark.total || 0,
                   pass_status: mark.pass_status || 'Fail',
-                  details
+                  details,
+                  maxMarks
                 });
               }
             }

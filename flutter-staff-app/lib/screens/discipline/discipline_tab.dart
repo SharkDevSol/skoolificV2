@@ -158,6 +158,11 @@ class _DisciplineTabState extends State<DisciplineTab> with SingleTickerProvider
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 2, vsync: this);
+    _tabCtrl.addListener(() {
+      if (!_tabCtrl.indexIsChanging && _tabCtrl.index == 1) {
+        _loadHistory();
+      }
+    });
 
     final prov = Provider.of<AppProvider>(context, listen: false);
     _reportedBy = prov.profile?.name.isNotEmpty == true

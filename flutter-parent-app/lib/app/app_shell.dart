@@ -4,6 +4,8 @@ import 'package:flutter_floating_bottom_bar/flutter_floating_bottom_bar.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_theme.dart';
+import '../core/config/app_brand.dart';
+import '../core/config/app_flavor.dart';
 import '../core/services/update_service.dart';
 import '../widgets/first_launch_language.dart';
 import '../widgets/offline_banner.dart';
@@ -259,12 +261,12 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
               ),
               child: Row(
                 children: [
-                  Image.asset('assets/images/logo.png', width: 32, height: 32),
+                  Image.asset(AppBrand.logo, width: 32, height: 32),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'iqra parent V0.0.1',
-                      style: TextStyle(
+                      kAppName,
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,

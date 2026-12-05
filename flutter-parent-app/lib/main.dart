@@ -10,6 +10,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 // background handler exported from push_service
 export 'core/services/push_service.dart' show firebaseBackgroundHandler;
 import 'core/theme/app_theme.dart';
+import 'core/config/app_flavor.dart';
 import 'core/l10n/app_localizations.dart';
 import 'app/app_provider.dart';
 import 'app/app_shell.dart';
@@ -81,7 +82,7 @@ class MyApp extends StatelessWidget {
           final materialLocale =
               loc.languageCode == 'so' ? const Locale('en') : loc;
           return MaterialApp(
-            title: 'IQRA Parent',
+            title: kAppName,
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,

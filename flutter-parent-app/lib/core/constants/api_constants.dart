@@ -1,5 +1,8 @@
+import '../config/app_flavor.dart';
+
 class ApiConstants {
-  static const String baseUrl = 'https://iqra.skoolific.com';
+  static String get baseUrl =>
+      kNoble ? 'https://noble.skoolific.com' : 'https://iqra.skoolific.com';
 
   // Auth
   static const String login = '/api/v2/branches/login';

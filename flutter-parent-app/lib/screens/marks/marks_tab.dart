@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/config/app_brand.dart';
+import '../../core/config/app_flavor.dart';
 import '../../core/services/api_service.dart';
 import '../../app/app_provider.dart';
 import '../../widgets/app_widgets.dart';
@@ -443,7 +445,7 @@ class _SubjectCard extends StatelessWidget {
                         style: TextStyle(fontSize: 13, color: theme.textTheme.bodyMedium?.color?.withOpacity(0.7)),
                       ),
                       TextSpan(
-                        text: e.value.toString(),
+                        text: _withMax(mark, e),
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: theme.textTheme.bodyLarge?.color),
                       ),
                     ],
@@ -481,6 +483,16 @@ class _SubjectCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _withMax(Mark mark, MapEntry<String, dynamic> entry) {
+    final rawMax = mark.maxMarks[entry.key];
+    final max = rawMax is num ? rawMax.toDouble() : double.tryParse('${rawMax ?? ''}') ?? 0;
+    if (max <= 0) return entry.value.toString();
+    final maxText = max.truncateToDouble() == max
+        ? max.toStringAsFixed(0)
+        : max.toStringAsFixed(1);
+    return '${entry.value} / $maxText';
   }
 
   String _pretty(String k) {
@@ -546,12 +558,12 @@ class _ReportCardWidget extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Container(
         decoration: BoxDecoration(
-          border: Border.all(color: const Color(0xFFD6631F), width: 3),
+          border: Border.all(color: AppColors.accent, width: 3),
         ),
         padding: const EdgeInsets.all(4),
         child: Container(
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFD6631F), width: 1),
+            border: Border.all(color: AppColors.accent, width: 1),
           ),
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -561,14 +573,22 @@ class _ReportCardWidget extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Image.asset('assets/images/logo.png', width: 120, height: 120, fit: BoxFit.contain),
+                  Image.asset(AppBrand.logo, width: 120, height: 120, fit: BoxFit.contain),
                   Expanded(
                     child: Column(
                       children: [
                         const SizedBox(height: 16),
-                        const Text('IQRA ACADEMY', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: Color(0xFF982B21), letterSpacing: 2)),
-                        const Text('Iqra Kindergarten, Primary, Intermediate and Secondary School', style: TextStyle(fontSize: 14, color: Color(0xFF982B21))),
-                        const Text('Jigjiga-Ethiopia', style: TextStyle(fontSize: 14, color: Color(0xFF982B21))),
+                        Text(AppBrand.schoolName, style: TextStyle(fontSize: kNoble ? 34 : 36, fontWeight: FontWeight.w900, color: AppColors.primary, letterSpacing: 2)),
+                        if (kNoble) ...[
+                          const Text('Student Grade Report', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF1A1C2E))),
+                          const SizedBox(height: 3),
+                          const Text('ኖብል አካዳሚ የተማሪ ውጤት መግለጫ', style: TextStyle(fontSize: 15, color: Color(0xFF1A1C2E))),
+                          const SizedBox(height: 2),
+                          const Text('Jigjiga ጅጅጋ', style: TextStyle(fontSize: 15, color: Color(0xFF1A1C2E))),
+                        ] else ...[
+                          const Text('Iqra Kindergarten, Primary, Intermediate and Secondary School', style: TextStyle(fontSize: 14, color: Color(0xFF7B2D26))),
+                          const Text('Jigjiga-Ethiopia', style: TextStyle(fontSize: 14, color: Color(0xFF7B2D26))),
+                        ],
                       ],
                     ),
                   ),
@@ -577,17 +597,20 @@ class _ReportCardWidget extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // Title Row
-              Row(
-                children: [
-                  Expanded(child: Container(height: 2, color: const Color(0xFFD6631F))),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text("STUDENT'S REPORT CARD", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF982B21), letterSpacing: 2)),
-                  ),
-                  Expanded(child: Container(height: 2, color: const Color(0xFFD6631F))),
-                ],
-              ),
+              // Title Row (Noble's requested heading already includes the title)
+              if (!kNoble)
+                Row(
+                  children: [
+                    Expanded(child: Container(height: 2, color: AppColors.accent)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(AppBrand.reportTitle, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.primary, letterSpacing: 2)),
+                    ),
+                    Expanded(child: Container(height: 2, color: AppColors.accent)),
+                  ],
+                )
+              else
+                Container(height: 3, color: AppColors.accent),
               const SizedBox(height: 24),
 
               // Student Info (2.3: selected ward's real data)
@@ -632,7 +655,7 @@ class _ReportCardWidget extends StatelessWidget {
                 children: [
                   // Table Header
                   TableRow(
-                    decoration: const BoxDecoration(color: Color(0xFF8B0000)),
+                    decoration: BoxDecoration(color: AppColors.primary),
                     children: [
                       _buildCell(tr(context, 'subject'), isHeader: true),
                       _buildCell(tr(context, 'term_1'), isHeader: true),
@@ -666,7 +689,7 @@ class _ReportCardWidget extends StatelessWidget {
                   // Total — per-term sums; Average column = average of the two
                   // term totals (NOT the sum of every mark — that printed 529)
                   TableRow(
-                    decoration: const BoxDecoration(color: Color(0xFFFAF0E6)),
+                    decoration: BoxDecoration(color: AppColors.primarySoft),
                     children: [
                       _buildCell(tr(context, 'total'), isBold: true),
                       _buildCell(_termTotal(marks, '1')),
@@ -676,7 +699,7 @@ class _ReportCardWidget extends StatelessWidget {
                   ),
                   // Average
                   TableRow(
-                    decoration: const BoxDecoration(color: Color(0xFFFAF0E6)),
+                    decoration: BoxDecoration(color: AppColors.primarySoft),
                     children: [
                       _buildCell(tr(context, 'average_score'), isBold: true),
                       _buildCell(_termAvg(marks, '1')),
@@ -688,7 +711,7 @@ class _ReportCardWidget extends StatelessWidget {
                   // Per-term rank + overall (best term with marks) + class size.
                   // No redundant labels: term1/term2/overall each shown once.
                   TableRow(
-                    decoration: const BoxDecoration(color: Color(0xFFE6F2FF)),
+                    decoration: BoxDecoration(color: AppColors.primarySoft),
                     children: [
                       _buildCell(tr(context, 'rank'), isBold: true),
                       _buildCell(_termRank(ranking, 1)),
@@ -709,7 +732,7 @@ class _ReportCardWidget extends StatelessWidget {
                   text: TextSpan(
                     style: const TextStyle(color: Colors.black, fontSize: 13, fontFamily: 'sans-serif'),
                     children: [
-                      TextSpan(text: tr(context, 'grading_scale') + ': ', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                      TextSpan(text: tr(context, 'grading_scale') + ': ', style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.bold)),
                       TextSpan(text: ' A+ (90-100)   A (80-89)   B+ (70-79)   B (60-69)   C (50-59)   D (40-49)   F (< 40)'),
                     ],
                   ),

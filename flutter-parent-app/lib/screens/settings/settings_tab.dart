@@ -108,11 +108,13 @@ class SettingsTab extends StatelessWidget {
               // pushAndRemoveUntil alone duplicated the login (blank card).
               await PushService.unregister();
               await provider.logout();
-              Navigator.of(context, rootNavigator: true)
-                  .pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
-                (r) => false,
-              );
+              // Return to the root route; main.dart's home Consumer switches
+              // to LoginScreen when the session is cleared. Do not push a
+              // second LoginScreen (that caused the blank card after logout).
+              if (context.mounted) {
+                Navigator.of(context, rootNavigator: true)
+                    .popUntil((route) => route.isFirst);
+              }
             },
           ),
         ],

@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
+import '../config/app_flavor.dart';
 
-/// Fresh modern design system for IQRA Parent.
-/// Clean, calm, high-contrast. IQRA Maroon primary + Orange accent.
+/// Fresh modern design system. IQRA maroon + orange; Noble teal + brown.
 class AppColors {
-  // Primary - IQRA Maroon
-  static const Color primary = Color(0xFF7B2D26);
-  static const Color primaryDark = Color(0xFF5A1E18);
-  static const Color primaryLight = Color(0xFFF5E8E7);
-  static const Color primarySoft = Color(0xFFFCF5F5);
+  // Primary
+  static const Color primary = kNoble ? Color(0xFF0E6B7A) : Color(0xFF7B2D26);
+  static const Color primaryDark = kNoble ? Color(0xFF0A4E59) : Color(0xFF5A1E18);
+  static const Color primaryLight = kNoble ? Color(0xFFE7F2F4) : Color(0xFFF5E8E7);
+  static const Color primarySoft = kNoble ? Color(0xFFF3F9FA) : Color(0xFFFCF5F5);
 
-  // Accent - IQRA Orange
-  static const Color accent = Color(0xFFE8872B);
-  static const Color accentSoft = Color(0xFFFDF0E5);
+  // Accent
+  static const Color accent = kNoble ? Color(0xFF7A4A1E) : Color(0xFFE8872B);
+  static const Color accentSoft = kNoble ? Color(0xFFF6EEE6) : Color(0xFFFDF0E5);
 
   // Background & surface
   static const Color bg = Color(0xFFF7F8FC);
@@ -38,7 +38,7 @@ class AppColors {
   static const Color border = Color(0xFFE6E8F0);
   static const Color borderStrong = Color(0xFFD3D7E8);
 
-  static const Color maroonHeader = Color(0xFF7B2D26);
+  static const Color maroonHeader = kNoble ? Color(0xFF0E6B7A) : Color(0xFF7B2D26);
 }
 
 class AppTheme {

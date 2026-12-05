@@ -24,6 +24,25 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        resValue("string", "app_name", "IQRA Parent")
+    }
+
+    flavorDimensions += "school"
+    productFlavors {
+        create("iqra") {
+            dimension = "school"
+            applicationId = "com.skoolific.guardian"
+            resValue("string", "app_name", "IQRA Parent")
+        }
+        create("noble") {
+            dimension = "school"
+            applicationId = "com.skoolific.nobleparent"
+            resValue("string", "app_name", "Noble Parent")
+        }
+    }
+
+    buildFeatures {
+        resValues = true
     }
 
     signingConfigs {
@@ -75,4 +94,6 @@ flutter {
 
 // 6.2: FCM — the firebase_messaging Flutter plugin brings the native library;
 // we only apply the google-services plugin to read google-services.json.
-apply(plugin = "com.google.gms.google-services")
+if (!project.hasProperty("noFirebase")) {
+    apply(plugin = "com.google.gms.google-services")
+}

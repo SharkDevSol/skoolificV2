@@ -19,11 +19,26 @@ class _DisciplineTabState extends State<DisciplineTab> {
   List<FaultRecord> _faults = [];
   bool _loading = true;
   String? _error;
+  String? _lastWardKey;
 
   @override
   void initState() {
     super.initState();
     _fetch();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final app = Provider.of<AppProvider>(context);
+    final ward = app.selectedWard;
+    final key = ward == null ? '' : '${ward.className}|${ward.studentName}';
+    if (_lastWardKey != null && _lastWardKey != key) {
+      _lastWardKey = key;
+      _fetch();
+    } else if (_lastWardKey == null) {
+      _lastWardKey = key;
+    }
   }
 
   Future<void> _fetch() async {
