@@ -38,6 +38,9 @@ function getBranchDatabases() {
   if (currentDb === 'school_management10') {
     return ['school_management10'];
   }
+  if (currentDb === 'noble_db') {
+    return ['noble_db'];
+  }
   return ['iqrab1', 'iqrab2', 'iqrab3', 'iqrab4', 'iqrab5'];
 }
 
