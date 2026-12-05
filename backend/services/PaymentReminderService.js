@@ -90,6 +90,27 @@ async function ensureTables(pool) {
     ALTER TABLE public.payment_reminder_log ADD COLUMN IF NOT EXISTS target_year INTEGER;
     ALTER TABLE public.payment_reminder_log ADD COLUMN IF NOT EXISTS channel VARCHAR(20) DEFAULT 'sms';
 
+    -- Older versions had a unique index on (guardian_username, student_uuid)
+    -- with no month/year. That blocked the log row for every new month, so the
+    -- sweeps kept sending the same student again and again. Remove it and use
+    -- a per-month index instead.
+    ALTER TABLE public.payment_reminder_log
+      DROP CONSTRAINT IF EXISTS payment_reminder_log_guardian_username_student_uuid_key;
+    DROP INDEX IF EXISTS public.payment_reminder_log_guardian_username_student_uuid_key;
+
+    -- One student can receive at most one reminder per target month/year/channel.
+    -- The old code only checked before sending, so restarts or two overlapping
+    -- sweeps could send the same message several times.
+    DELETE FROM public.payment_reminder_log a
+      USING public.payment_reminder_log b
+      WHERE a.id > b.id
+        AND a.student_uuid = b.student_uuid
+        AND a.target_month = b.target_month
+        AND a.target_year = b.target_year
+        AND a.channel = b.channel;
+    CREATE UNIQUE INDEX IF NOT EXISTS payment_reminder_log_unique_idx
+      ON public.payment_reminder_log (student_uuid, target_month, target_year, channel);
+
     INSERT INTO public.sms_templates (template_key, template_text, is_active)
     VALUES ('payment_reminder', '${DEFAULT_SOMALI_TEMPLATE.replace(/'/g, "''")}', true)
     ON CONFLICT (template_key) DO NOTHING;
@@ -164,6 +185,9 @@ async function runReminderSweep(options = {}) {
   let totalSkipped = 0;
   let totalFailed = 0;
   const summaryByDb = {};
+  // Prevent the same student appearing in several class tables (or the same
+  // sweep processing a duplicate row) from getting more than one SMS.
+  const sentKeys = new Set();
 
   for (const dbName of databases) {
     const branchPool = createBranchPool(dbName);
@@ -217,22 +241,10 @@ async function runReminderSweep(options = {}) {
 
           const studentUuid = `00000000-0000-0000-${String(sId).padStart(4, '0')}-${String(cId).padStart(12, '0')}`;
 
-          // Check deduplication log
-          try {
-            const alreadyReminded = await branchPool.query(`
-              SELECT 1 FROM public.payment_reminder_log
-              WHERE student_uuid = $1 AND target_month = $2 AND target_year = $3 AND channel = 'sms'
-              LIMIT 1
-            `, [studentUuid, targetMonth, targetYear]);
-
-            if (alreadyReminded.rows.length > 0 && !force) {
-              summaryByDb[dbName].skipped++;
-              totalSkipped++;
-              continue;
-            }
-          } catch (_) {}
-
-          // Check invoice status for target month in school_comms."Invoice"
+          // Only students with a real unpaid invoice for the target month get
+          // a reminder. The old fee-structure fallback sent messages to every
+          // student whose invoice had not been generated yet.
+          let invoiceFound = false;
           let isPaid = false;
           let amountDue = 0;
 
@@ -245,6 +257,7 @@ async function runReminderSweep(options = {}) {
             `, [studentUuid, targetMonth]);
 
             if (invRes.rows.length > 0) {
+              invoiceFound = true;
               const inv = invRes.rows[0];
               const net = parseFloat(inv.netAmount || 0);
               const paid = parseFloat(inv.paidAmount || 0);
@@ -253,33 +266,52 @@ async function runReminderSweep(options = {}) {
               } else {
                 amountDue = Math.max(0, net - paid);
               }
-            } else {
-              // No invoice for that month yet; check fee structure or default fee
-              try {
-                const fsRes = await branchPool.query(`
-                  SELECT amount FROM school_comms."FeeStructure"
-                  WHERE "gradeLevel" = $1 AND "isActive" = true
-                  LIMIT 1
-                `, [className]);
-                if (fsRes.rows.length > 0) {
-                  amountDue = parseFloat(fsRes.rows[0].amount || 0);
-                }
-              } catch (_) {}
             }
           } catch (e) {
             console.warn(`[PaymentReminder] Invoice query error for ${student.student_name}:`, e.message);
           }
 
-          if (isPaid) {
-            // Student already paid for this target month
+          if (!invoiceFound || isPaid) {
+            summaryByDb[dbName].skipped++;
+            totalSkipped++;
             continue;
           }
 
           summaryByDb[dbName].unpaidFound++;
 
-          // Compose SMS from template
           const guardianName = student.guardian_name || 'Waalid';
           const studentName = student.student_name || 'Ardayga';
+          const sendKey = `${String(rawPhone).trim()}|${studentName.trim().toLowerCase()}|${targetMonth}|${targetYear}`;
+          if (sentKeys.has(sendKey)) {
+            summaryByDb[dbName].skipped++;
+            totalSkipped++;
+            continue;
+          }
+          sentKeys.add(sendKey);
+
+          // Reserve the reminder before sending. If two sweeps or a restart
+          // overlap, only the first one gets the row and sends the SMS.
+          if (force) {
+            await branchPool.query(`
+              DELETE FROM public.payment_reminder_log
+              WHERE student_uuid = $1 AND target_month = $2 AND target_year = $3 AND channel = 'sms'
+            `, [studentUuid, targetMonth, targetYear]).catch(() => {});
+          }
+          const reservation = await branchPool.query(`
+            INSERT INTO public.payment_reminder_log
+              (guardian_username, student_uuid, target_month, target_year, channel, last_reminded_at)
+            VALUES ($1, $2, $3, $4, 'sms', NOW())
+            ON CONFLICT (student_uuid, target_month, target_year, channel) DO NOTHING
+            RETURNING id
+          `, [student.guardian_username || '', studentUuid, targetMonth, targetYear]).catch(() => ({ rows: [] }));
+          if (!reservation.rows.length) {
+            summaryByDb[dbName].skipped++;
+            totalSkipped++;
+            continue;
+          }
+          const reminderLogId = reservation.rows[0].id;
+
+          // Compose SMS from template
           const amountStr = amountDue > 0 ? String(Math.round(amountDue)) : '';
 
           let messageText = templateText
@@ -306,12 +338,10 @@ async function runReminderSweep(options = {}) {
               summaryByDb[dbName].sent++;
               totalSent++;
 
-              // Record in deduplication log
-              await branchPool.query(`
-                INSERT INTO public.payment_reminder_log
-                  (guardian_username, student_uuid, target_month, target_year, channel, last_reminded_at)
-                VALUES ($1, $2, $3, $4, 'sms', NOW())
-              `, [student.guardian_username || '', studentUuid, targetMonth, targetYear]).catch(() => {});
+              await branchPool.query(
+                'UPDATE public.payment_reminder_log SET last_reminded_at = NOW() WHERE id = $1',
+                [reminderLogId]
+              ).catch(() => {});
 
               console.log(`✅ [PaymentReminder] SMS sent to ${rawPhone} for ${studentName} (${targetMonthName} due: ${amountStr})`);
 
