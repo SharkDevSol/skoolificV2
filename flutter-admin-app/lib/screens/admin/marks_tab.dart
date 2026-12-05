@@ -114,7 +114,7 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
         final row = <String, String>{};
         for (final c in comps) {
           final key = _componentKey('${c['name'] ?? ''}');
-          row[key] = '${s[key] ?? ''}';
+          row[key] = '${s[key] ?? s['${c['name'] ?? ''}'] ?? ''}';
         }
         _values[sid] = row;
       }
@@ -130,9 +130,13 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
   }
 
   String _componentKey(String name) {
-    var key = name.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+    final raw = name.trim();
+    // Arabic / Amharic component names must keep their letters. Stripping
+    // them produced keys "", "1", "2" and blank mark inputs.
+    if (!RegExp(r'[a-zA-Z]').hasMatch(raw)) return raw;
+    var key = raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
     key = key.replaceAll(RegExp(r'^_+|_+$'), '');
-    return key;
+    return key.isEmpty ? raw : key;
   }
 
   double _studentTotal(String sid) {
