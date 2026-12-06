@@ -2961,8 +2961,14 @@ router.post('/sync-class-students/:className', async (req, res) => {
 });
 
 // Get all marks for all wards of a guardian
-router.get('/guardian-marks/:guardianUsername', async (req, res) => {
-  const { guardianUsername } = req.params;
+// Usernames can contain '/' (e.g. a/raxmanxussen_7106). Older app builds
+// inserted the raw username into the URL and Express saw two path segments;
+// the wildcard route keeps those installations working.
+const guardianMarksHandler = async (req, res) => {
+  const rawGuardian = req.params.guardianUsername ??
+    (Array.isArray(req.params.splat) ? req.params.splat.join('/') : req.params.splat);
+  let guardianUsername = String(rawGuardian || '').trim();
+  try { guardianUsername = decodeURIComponent(guardianUsername); } catch (_) {}
   const db = req.branchPool || pool;
   
   const client = await db.connect();
@@ -3231,7 +3237,10 @@ router.get('/guardian-marks/:guardianUsername', async (req, res) => {
   } finally {
     client.release();
   }
-});
+};
+
+router.get('/guardian-marks/:guardianUsername', guardianMarksHandler);
+router.get('/guardian-marks/*splat', guardianMarksHandler);
 
 // Route to lock mark list (prevent further editing)
 router.post('/lock-marks', async (req, res) => {

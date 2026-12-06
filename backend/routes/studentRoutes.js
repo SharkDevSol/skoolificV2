@@ -1110,9 +1110,12 @@ router.post('/login', async (req, res) => {
 });
 
 // Get student profile
-router.get('/profile/:username', async (req, res) => {
-  const { username } = req.params;
-  
+const studentProfileHandler = async (req, res) => {
+  const rawUsername = req.params.username ??
+    (Array.isArray(req.params.splat) ? req.params.splat.join('/') : req.params.splat);
+  let username = String(rawUsername || '').trim();
+  try { username = decodeURIComponent(username); } catch (_) {}
+
   try {
     const pool = await getPool(req);
     const tables = (await pool.query('SELECT table_name FROM information_schema.tables WHERE table_schema = $1', ['classes_schema'])).rows.map(row => row.table_name);
@@ -1156,12 +1159,25 @@ router.get('/profile/:username', async (req, res) => {
     console.error('Profile fetch error:', err);
     res.status(500).json({ error: 'Failed to fetch profile' });
   }
-});
+};
+
+router.get('/profile/:username', studentProfileHandler);
+router.get('/profile/*splat', studentProfileHandler);
 
 // Get guardian profile with all their wards
-router.get('/guardian-profile/:username', async (req, res) => {
-  const { username } = req.params;
-  const uname = String(username || '').trim();
+// Usernames can contain '/' (e.g. a/raxmanxussen_7106). Older app builds
+// inserted the raw username into the URL, so Express received two path
+// segments. Accept both the normal param and the wildcard form so existing
+// installations keep working.
+const guardianProfileHandler = async (req, res) => {
+  const raw = req.params.username ??
+    (Array.isArray(req.params.splat) ? req.params.splat.join('/') : req.params.splat);
+  let uname = '';
+  try {
+    uname = decodeURIComponent(String(raw || '')).trim();
+  } catch (_) {
+    uname = String(raw || '').trim();
+  }
   if (!uname) return res.status(400).json({ error: 'username is required' });
 
   try {
@@ -1263,7 +1279,10 @@ router.get('/guardian-profile/:username', async (req, res) => {
     console.error('Guardian profile fetch error:', err);
     res.status(500).json({ error: 'Failed to fetch guardian profile' });
   }
-});
+};
+
+router.get('/guardian-profile/:username', guardianProfileHandler);
+router.get('/guardian-profile/*splat', guardianProfileHandler);
 
 // Bulk import students from Excel
 router.post('/bulk-import', async (req, res) => {

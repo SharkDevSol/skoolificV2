@@ -67,10 +67,15 @@ class ApiService {
         StorageService.branchCode ?? '',
       );
 
+  // Usernames and some class names can contain a slash or a space. Inserting
+  // them raw into a URL splits the path and the server replies 404, so every
+  // value used as a path segment is encoded.
+  String _seg(String value) => Uri.encodeComponent(value.trim());
+
   Future<User> studentProfile(String username) async {
     try {
       final res = await get(
-        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.studentProfile}/$username'),
+        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.studentProfile}/${_seg(username)}'),
         headers: _headers(),
       );
       final data = jsonDecode(res.body);
@@ -134,7 +139,7 @@ class ApiService {
     }
     try {
       final res = await get(
-        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.studentMarks}/$schoolId/$className'),
+        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.studentMarks}/${_seg(schoolId)}/${_seg(className)}'),
         headers: _headers(),
       );
       final data = jsonDecode(res.body);
@@ -244,7 +249,7 @@ class ApiService {
   Future<User> guardianProfile(String username) async {
     try {
       final res = await get(
-        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.guardianProfile}/$username'),
+        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.guardianProfile}/${_seg(username)}'),
         headers: _headers(),
       );
       final data = jsonDecode(res.body);
@@ -279,7 +284,7 @@ class ApiService {
     // 1. Direct profile fetch (returns all wards for this guardian)
     try {
       final res = await get(
-        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.guardianProfile}/$username'),
+        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.guardianProfile}/${_seg(username)}'),
         headers: _headers(),
       );
       if (res.statusCode == 200) {
@@ -341,7 +346,7 @@ class ApiService {
   Future<GuardianMarksResponse> guardianMarks(String username) async {
     try {
       final res = await get(
-        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.guardianMarks}/$username'),
+        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.guardianMarks}/${_seg(username)}'),
         headers: _headers(),
       );
       if (res.statusCode == 200) {
@@ -356,7 +361,7 @@ class ApiService {
   Future<GuardianPaymentsResponse> guardianPayments(String username) async {
     try {
       final res = await get(
-        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.guardianPayments}/$username'),
+        Uri.parse('${ApiConstants.baseUrl}${ApiConstants.guardianPayments}/${_seg(username)}'),
         headers: _headers(),
       );
       if (res.statusCode == 200) {
@@ -415,7 +420,7 @@ class ApiService {
   // 7.1: discipline faults for a class — GET /api/faults/faults/:className
   Future<List<FaultRecord>> classFaults(String className) async {
     final res = await get(
-      Uri.parse('${ApiConstants.baseUrl}/api/faults/faults/$className'),
+      Uri.parse('${ApiConstants.baseUrl}/api/faults/faults/${_seg(className)}'),
       headers: _headers(),
     );
     if (res.statusCode == 200) {
@@ -431,7 +436,7 @@ class ApiService {
   Future<Map<int, Map<String, dynamic>>> studentRanking(
       String className, String studentName) async {
     final res = await get(
-      Uri.parse('${ApiConstants.baseUrl}/api/mark-list/full-ranking/$className'),
+      Uri.parse('${ApiConstants.baseUrl}/api/mark-list/full-ranking/${_seg(className)}'),
       headers: _headers(),
     );
     if (res.statusCode != 200) return {};

@@ -1,7 +1,7 @@
 name: bilal_parent
 description: "Bilal Parent - guardian mobile app (Flutter rewrite)"
 publish_to: 'none'
-version: 1.0.13+14
+version: 1.0.14+15
 environment:
   sdk: ^3.4.0
 

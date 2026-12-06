@@ -9,9 +9,14 @@ const { getEndpointPath, API_ENDPOINTS } = require('../config/api.config');
  * GET /api/guardian-payments/:guardianUsername
  * Get payment information for all wards of a guardian
  */
-router.get('/:guardianUsername', async (req, res) => {
+const guardianPaymentsHandler = async (req, res) => {
   try {
-    const { guardianUsername } = req.params;
+    // Usernames can contain '/' (e.g. a/raxmanxussen_7106). Old app builds
+    // send the raw username, which Express splits into several path segments.
+    const rawGuardian = req.params.guardianUsername ??
+      (Array.isArray(req.params.splat) ? req.params.splat.join('/') : req.params.splat);
+    let guardianUsername = String(rawGuardian || '').trim();
+    try { guardianUsername = decodeURIComponent(guardianUsername); } catch (_) {}
     
     // Get all class tables
     const tablesResult = await db.query(
@@ -213,6 +218,9 @@ router.get('/:guardianUsername', async (req, res) => {
       details: error.message
     });
   }
-});
+};
+
+router.get('/:guardianUsername', guardianPaymentsHandler);
+router.get('/*splat', guardianPaymentsHandler);
 
 module.exports = router;
