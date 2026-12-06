@@ -2711,14 +2711,54 @@ router.get('/student-marks/:schoolId/:className', async (req, res) => {
     if (!studentName) {
       return res.json({ marks: [], message: 'Student not found' });
     }
-    
+
+    // Term count comes from school config (Bilal = 4, IQRA = configured).
+    // The student app needs it to render every term column in the report
+    // card, even for terms that do not have marks yet.
+    let termCount = 2;
+    try {
+      const configResult = await db.query(
+        'SELECT term_count FROM subjects_of_school_schema.school_config WHERE id = 1'
+      );
+      termCount = parseInt(configResult.rows[0]?.term_count, 10) || 2;
+    } catch (_) { /* older DB without school_config */ }
+    if (/^KG/i.test(String(className))) {
+      try {
+        const kg = await db.query('SELECT term_count FROM kg_settings WHERE id = 1');
+        const kgTerms = parseInt(kg.rows[0]?.term_count, 10);
+        if (kgTerms > 0) termCount = kgTerms;
+      } catch (_) { /* older DB without kg_settings */ }
+    }
+
+    // Per-student report-card visibility/term restriction (defaults to all).
+    let visibility = { visible: true, terms: null };
+    try {
+      const visResult = await db.query(
+        `SELECT is_visible, visible_terms
+           FROM public.report_card_visibility
+          WHERE LOWER(class_name) = LOWER($1) AND school_id::text = $2
+          LIMIT 1`,
+        [className, String(schoolId)]
+      );
+      if (visResult.rows.length > 0) {
+        const row = visResult.rows[0];
+        const terms = Array.isArray(row.visible_terms) && row.visible_terms.length
+          ? row.visible_terms.map((t) => parseInt(t, 10)).filter((t) => t > 0)
+          : null;
+        visibility = {
+          visible: row.is_visible !== false,
+          terms: terms && terms.length ? terms : null,
+        };
+      }
+    } catch (_) { /* table created on demand by the visibility route */ }
+
     // Get all subjects mapped to this class
     const subjectsResult = await db.query(`
       SELECT subject_name 
       FROM subjects_of_school_schema.subject_class_mappings 
       WHERE LOWER(class_name) = LOWER($1)
     `, [className]);
-    
+
     const marks = [];
     
     for (const subjectRow of subjectsResult.rows) {
@@ -2772,7 +2812,12 @@ router.get('/student-marks/:schoolId/:className', async (req, res) => {
       }
     }
     
-    res.json({ marks });
+    res.json({
+      marks,
+      subjects: subjectsResult.rows.map((row) => row.subject_name),
+      termCount,
+      visibility,
+    });
   } catch (error) {
     console.error('Error fetching student marks:', error);
     res.status(500).json({ error: 'Failed to fetch student marks', details: error.message });
