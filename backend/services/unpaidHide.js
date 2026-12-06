@@ -93,24 +93,32 @@ async function computeHidden(db, branch) {
   }
   const threshold = parseInt(settings.months_threshold, 10) || 2;
 
-  // unpaid unlocked months per student (same invoice source as the finance page)
+  // Unpaid unlocked months per student. Count DISTINCT months and only real
+  // unpaid invoice states. Counting invoice rows (or cancelled/paid rows)
+  // made some students look hidden after only one real unpaid month.
   const invRes = await db.query(
-    `SELECT "studentId", "netAmount", "paidAmount", metadata FROM school_comms."Invoice"`
+    `SELECT "studentId", "netAmount", "paidAmount", metadata, status
+       FROM school_comms."Invoice"
+      WHERE "createdAt" >= (NOW() - INTERVAL '12 months')`
   );
   const unpaid = new Map();
   for (const inv of invRes.rows) {
+    const status = String(inv.status || '').toUpperCase();
+    if (status !== 'ISSUED' && status !== 'OVERDUE') continue;
     const m = inv.metadata && inv.metadata.monthNumber ? Number(inv.metadata.monthNumber) : 0;
     if (!m || m > month) continue; // locked / future months are ignored
-    const due = Math.max(Number(inv.netAmount || 0) - Number(inv.paidAmount || 0), 0);
-    if (due <= 0) continue;
+    const net = Number(inv.netAmount || 0);
+    const paid = Number(inv.paidAmount || 0);
+    if (net - paid <= 0) continue;
     const key = String(inv.studentId || '').toLowerCase();
     if (!key) continue;
-    unpaid.set(key, (unpaid.get(key) || 0) + 1);
+    if (!unpaid.has(key)) unpaid.set(key, new Set());
+    unpaid.get(key).add(m);
   }
 
   const reasons = await activeReasons(db, code);
-  const hiddenNames = new Set();
   const hiddenIds = new Set();
+  const studentRecords = [];
 
   const tables = (await db.query(
     `SELECT table_name FROM information_schema.tables WHERE table_schema = 'classes_schema'`
@@ -129,17 +137,30 @@ async function computeHidden(db, branch) {
         `SELECT school_id, class_id, student_name, ${freeExpr} AS is_free FROM classes_schema."${t}"`
       );
       for (const st of rows.rows) {
-        if (st.is_free === true) continue; // free students never counted
+        const isFree = st.is_free === true || String(st.is_free).toLowerCase() === 'true';
         const sid = studentUuid(st.school_id, st.class_id);
-        if (!sid) continue;
-        if ((unpaid.get(sid) || 0) < threshold) continue;
         const nameKey = String(st.student_name || '').trim().toLowerCase();
-        if (nameKey && reasons.byName.has(nameKey)) continue;   // exempt
-        if (st.school_id && reasons.byId.has(String(st.school_id).trim())) continue;
-        if (nameKey) hiddenNames.add(nameKey);
-        if (st.school_id) hiddenIds.add(String(st.school_id).trim());
+        const months = sid ? (unpaid.get(String(sid).toLowerCase()) || new Set()).size : 0;
+        const exempt = (nameKey && reasons.byName.has(nameKey)) ||
+          (st.school_id && reasons.byId.has(String(st.school_id).trim()));
+        const hidden = !isFree && !!sid && months >= threshold && !exempt;
+        if (hidden) hiddenIds.add(String(st.school_id).trim());
+        if (nameKey) studentRecords.push({ nameKey, hidden });
       }
     } catch (_) { /* skip a broken class table */ }
+  }
+
+  // Hiding by name is only safe when EVERY student with that name is hidden.
+  // Same-name students in another class must not disappear.
+  const nameTotal = new Map();
+  const nameHidden = new Map();
+  for (const rec of studentRecords) {
+    nameTotal.set(rec.nameKey, (nameTotal.get(rec.nameKey) || 0) + 1);
+    if (rec.hidden) nameHidden.set(rec.nameKey, (nameHidden.get(rec.nameKey) || 0) + 1);
+  }
+  const hiddenNames = new Set();
+  for (const [name, hiddenCount] of nameHidden.entries()) {
+    if (hiddenCount === nameTotal.get(name)) hiddenNames.add(name);
   }
 
   const data = { enabled: true, threshold, month, hiddenNames, hiddenIds };

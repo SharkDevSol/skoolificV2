@@ -240,6 +240,10 @@ router.post('/', authenticateWithBranch, requirePermission(FINANCE_PERMISSIONS.P
       return { payment, allocation, invoice: updatedInvoice };
     });
 
+    try {
+      require('../services/unpaidHide').clearCache(req.branchCode || req.headers['x-branch-code'] || '');
+    } catch (_) {}
+
     res.status(201).json({
       message: 'Payment recorded successfully',
       data: result
@@ -405,6 +409,10 @@ router.post('/multi', authenticateWithBranch, requirePermission(FINANCE_PERMISSI
 
       return { payment, invoices: updatedInvoices };
     });
+
+    try {
+      require('../services/unpaidHide').clearCache(req.branchCode || req.headers['x-branch-code'] || '');
+    } catch (_) {}
 
     // Transaction committed — now persist counter + mapping
     fs.writeFileSync(counterFile, JSON.stringify({ lastNumber: nextNumber }), 'utf8');

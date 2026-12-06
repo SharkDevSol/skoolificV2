@@ -1,8 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
 const { getEndpointPath, API_ENDPOINTS } = require('../config/api.config');
-const prisma = new PrismaClient();
+const { branchPrisma: prisma } = require('../services/BranchPrismaService');
 
 // Security middleware
 const { authenticateWithBranch, validateBranchCode } = require('../middleware/branchAuth');
@@ -335,10 +334,65 @@ router.post('/record-payment', authenticateWithBranch, requirePermission(FINANCE
       return { payment, invoice: updatedInvoice };
     });
 
+    try {
+      require('../services/unpaidHide').clearCache(req.branchCode || req.headers['x-branch-code'] || '');
+    } catch (_) {}
+
     res.status(201).json({
       message: 'Payment recorded successfully',
       data: result
     });
+
+    // Notify guardian of monthly payment
+    (async () => {
+      try {
+        const pool = req.branchPool || require('../config/db');
+        let schoolId = null;
+        let studentRowId = null;
+
+        if (invoice && invoice.studentId) {
+          const parts = String(invoice.studentId).split('-');
+          if (parts.length === 5) {
+            schoolId = parseInt(parts[3], 10).toString();
+            studentRowId = parseInt(parts[4], 10).toString();
+          } else {
+            schoolId = String(invoice.studentId);
+          }
+        }
+
+        const classTables = (await pool.query(
+          `SELECT table_name FROM information_schema.tables WHERE table_schema = 'classes_schema'`
+        )).rows;
+
+        for (const ct of classTables) {
+          const sRes = await pool.query(
+            `SELECT student_name, guardian_username FROM classes_schema."${ct.table_name}" 
+             WHERE ((school_id::text = $1 AND id::text = $2) OR id::text = $2 OR school_id::text = $1)
+               AND guardian_username IS NOT NULL AND guardian_username != '' LIMIT 1`,
+            [schoolId || '', studentRowId || '']
+          );
+          if (sRes.rows.length > 0) {
+            const { student_name, guardian_username } = sRes.rows[0];
+            const { notifyGuardianPush } = require('../services/guardianPush');
+            notifyGuardianPush(
+              guardian_username,
+              'Payment Received',
+              `Monthly fee payment of ETB ${amount} received for ${student_name}. Receipt: ${result.payment.receiptNumber}`,
+              {
+                type: 'payment',
+                amount: String(amount),
+                receiptNumber: result.payment.receiptNumber,
+                studentName: student_name,
+                date: String(paymentDate)
+              }
+            ).catch(e => console.warn('Monthly payment push error:', e.message));
+            break;
+          }
+        }
+      } catch (err) {
+        console.warn('Monthly payment push warning:', err.message);
+      }
+    })();
 
   } catch (error) {
     console.error('Error recording payment:', error);
