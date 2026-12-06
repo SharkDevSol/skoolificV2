@@ -7,6 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../core/config/app_brand.dart';
 import '../core/config/app_flavor.dart';
 import '../core/services/update_service.dart';
+import '../core/services/play_update_service.dart';
 import '../widgets/first_launch_language.dart';
 import '../widgets/offline_banner.dart';
 import 'app_provider.dart';
@@ -100,6 +101,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   }
 
   Future<void> _silentUpdateCheck() async {
+    await PlayStoreUpdate.check();
     final update = await UpdateService.checkForUpdate();
     if (mounted) {
       setState(() {

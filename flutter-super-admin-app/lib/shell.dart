@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'core/services/play_update_service.dart';
 import 'brand.dart';
 import 'l10n.dart';
 import 'tab_handle.dart';
@@ -101,6 +102,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    PlayStoreUpdate.check();
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     _startIdleTimer();

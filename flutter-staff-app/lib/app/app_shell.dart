@@ -7,6 +7,7 @@ import '../core/config/app_brand.dart';
 import '../core/config/app_flavor.dart';
 import '../core/l10n/app_localizations.dart';
 import '../core/services/update_service.dart';
+import '../core/services/play_update_service.dart';
 import '../core/services/offline_service.dart';
 import '../widgets/offline_banner.dart';
 import 'app_provider.dart';
@@ -90,8 +91,9 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   }
 
   Future<void> _silentUpdateCheck() async {
-    // Updates come from Google Play now. The store applies them itself and
-    // shows the badge on the Play listing, so there is nothing to check here.
+    // Native Google Play update prompt. Android opens the full-screen Play
+    // update screen when a newer version is live; sideloaded APKs do nothing.
+    await PlayStoreUpdate.check();
     if (!mounted) return;
     setState(() {
       _pendingUpdate = null;

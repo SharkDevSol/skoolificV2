@@ -1,7 +1,7 @@
 name: iqra_parent
 description: "IQRA Parent - guardian mobile app (Flutter rewrite)"
 publish_to: 'none'
-version: 5.14.6+2029
+version: 5.14.7+2030
 
 environment:
   sdk: ^3.4.0
@@ -28,6 +28,7 @@ dependencies:
   connectivity_plus: ^7.3.1
   path_provider: ^2.1.6
   open_filex: ^4.7.0
+  in_app_update: 5.0.0
 
 dev_dependencies:
   flutter_test:
