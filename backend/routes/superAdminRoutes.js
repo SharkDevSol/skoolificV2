@@ -335,7 +335,84 @@ router.get('/report/attendance', authenticateToken, authorizeRoles('super_admin'
           else classMap[r.class_name].absent += r.c;
         }
 
-        const classes = Object.values(classMap);
+        // Class teacher, roster size, marked count and unmarked-student reasons.
+        const countsByClass = {};
+        for (const [key, value] of Object.entries(classMap)) {
+          countsByClass[key.toLowerCase()] = value;
+        }
+        const rosterRes = await pool.query(
+          `SELECT table_name FROM information_schema.tables WHERE table_schema='classes_schema' ORDER BY table_name`
+        ).catch(() => ({ rows: [] }));
+        const teacherRes = await pool.query(
+          `SELECT assigned_class, teacher_name FROM school_schema_points.class_teachers WHERE is_active = TRUE`
+        ).catch(() => ({ rows: [] }));
+        const teacherByClass = new Map();
+        for (const t of teacherRes.rows) {
+          const cls = String(t.assigned_class || '').trim().toLowerCase();
+          if (cls) teacherByClass.set(cls, t.teacher_name);
+        }
+        const detailRows = await pool.query(
+          `SELECT class_name, student_name, status
+             FROM academic_student_attendance
+             ${whereSql}`,
+          values
+        ).catch(() => ({ rows: [] }));
+        const markedNamesByClass = new Map();
+        for (const r of detailRows.rows) {
+          const key = String(r.class_name || '').toLowerCase();
+          if (!markedNamesByClass.has(key)) markedNamesByClass.set(key, new Set());
+          markedNamesByClass.get(key).add(String(r.student_name || '').trim().toLowerCase());
+        }
+        let hidden = { hiddenNames: new Set(), hiddenIds: new Set(), enabled: false };
+        try {
+          hidden = await require('../services/unpaidHide').computeHidden(pool, b.branch_code);
+        } catch (_) {}
+        const classDetails = [];
+        for (const row of rosterRes.rows) {
+          const className = row.table_name;
+          const key = className.toLowerCase();
+          const counts = countsByClass[key] || { present: 0, late: 0, absent: 0, permission: 0 };
+          const roster = await pool.query(
+            `SELECT student_name, school_id FROM classes_schema."${className}"
+              WHERE student_name IS NOT NULL AND TRIM(student_name) <> ''`
+          ).catch(() => ({ rows: [] }));
+          const marked = markedNamesByClass.get(key) || new Set();
+          const unmarkedStudents = [];
+          for (const student of roster.rows) {
+            const name = String(student.student_name || '').trim();
+            if (!name || marked.has(name.toLowerCase())) continue;
+            const reason = (hidden.hiddenIds.has(String(student.school_id || '').trim()) ||
+                hidden.hiddenNames.has(name.toLowerCase()))
+              ? 'Unpaid — hidden from attendance'
+              : 'Not marked by staff';
+            unmarkedStudents.push({ name, reason });
+          }
+          const teacher = teacherByClass.get(key)
+            || teacherByClass.get(className.replace(/[A-Za-z]$/, '').toLowerCase())
+            || null;
+          const total = counts.present + counts.late + counts.absent + counts.permission;
+          classDetails.push({
+            className,
+            teacher: teacher || 'Not assigned',
+            assigned: !!teacher,
+            students: roster.rows.length,
+            present: counts.present,
+            late: counts.late,
+            absent: counts.absent,
+            permission: counts.permission,
+            total,
+            marked: marked.size,
+            unmarked: unmarkedStudents.length,
+            unmarkedStudents: unmarkedStudents.slice(0, 250),
+            status: marked.size === 0
+              ? 'No attendance'
+              : unmarkedStudents.length === 0
+                ? 'Complete'
+                : 'Partial',
+          });
+        }
+
+        const classes = classDetails;
         let p = 0, l = 0, a = 0, perm = 0;
         for (const c of classes) {
           c.total = c.present + c.late + c.absent + c.permission;

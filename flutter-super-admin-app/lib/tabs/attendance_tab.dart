@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../attendance_pdf.dart';
 import '../l10n.dart';
 import '../tab_handle.dart';
 import '../theme.dart';
@@ -54,6 +55,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
   final _day = TextEditingController();
   int _leader = 0; // absent, present, late, permission
   Timer? _debounce;
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -121,6 +123,47 @@ class _AttendanceTabState extends State<AttendanceTab> {
         _error = 'Could not load attendance. Pull down to retry.';
       }
     });
+  }
+
+  String get _periodLabel {
+    if (_viewMode == 0) {
+      final m = int.tryParse(_month) ?? 0;
+      return '${m >= 1 && m <= ethMonths.length ? ethMonths[m - 1] : 'All months'} ${_year.text} E.C.';
+    }
+    if (_viewMode == 1) {
+      final m = int.tryParse(_month) ?? 0;
+      return 'Week $_week, ${m >= 1 && m <= ethMonths.length ? ethMonths[m - 1] : _month} ${_year.text} E.C.';
+    }
+    final m = int.tryParse(_month) ?? 0;
+    return '${_day.text.isEmpty ? '' : 'Day ${_day.text}, '}'
+        '${m >= 1 && m <= ethMonths.length ? ethMonths[m - 1] : _month} ${_year.text} E.C.';
+  }
+
+  Future<void> _exportPdf() async {
+    if (_exporting) return;
+    if (_data == null) await _load();
+    if (!mounted || _data == null) return;
+    setState(() => _exporting = true);
+    try {
+      final marks = await Api.getJsonCached(
+        '/super-admin/report/marks',
+        params: {'branchCode': widget.branch, 'term': '1'},
+      );
+      await exportAttendancePdf(
+        attendance: _data!,
+        marks: marks.data,
+        branchLabel: widget.branch == 'ALL' ? 'All Branches' : widget.branch,
+        periodLabel: _periodLabel,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('PDF export failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   @override
@@ -229,6 +272,20 @@ class _AttendanceTabState extends State<AttendanceTab> {
                 ],
               ),
             ],
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _exporting ? null : _exportPdf,
+            icon: _exporting
+                ? const SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.picture_as_pdf, size: 18),
+            label: Text(_exporting ? 'Preparing PDF...' : 'Export PDF'),
           ),
         ),
         if (_loading && !_loaded)
@@ -366,6 +423,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
           const SizedBox(height: 10),
           BarTrack(value: maxTotal == 0 ? 0.0 : total / maxTotal),
           const SizedBox(height: 14),
+          _attendanceCompletion(c, b),
+          const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
@@ -451,6 +510,138 @@ class _AttendanceTabState extends State<AttendanceTab> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _attendanceCompletion(AppColors c, Map<String, dynamic> b) {
+    final classes = mapList(b['classes']);
+    if (classes.isEmpty) return const SizedBox.shrink();
+    final complete = classes.where((x) => x['status'] == 'Complete').length;
+    final partial = classes.where((x) => x['status'] == 'Partial').length;
+    final missing = classes.where((x) => x['status'] == 'No attendance').length;
+    final noTeacher = classes.where((x) => x['assigned'] != true).length;
+
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: c.input,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Class & Teacher Completion',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: c.text,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '$complete complete · $partial partial · $missing no attendance · '
+            '$noTeacher without teacher',
+            style: TextStyle(fontSize: 9.5, color: c.muted),
+          ),
+          const SizedBox(height: 4),
+          for (final cls in classes) _classCompletionTile(c, cls),
+        ],
+      ),
+    );
+  }
+
+  Widget _classCompletionTile(AppColors c, Map<String, dynamic> cls) {
+    final status = '${cls['status'] ?? ''}';
+    final color = status == 'Complete'
+        ? c.green
+        : status == 'Partial'
+            ? c.gold
+            : c.red;
+    final unmarked = mapList(cls['unmarkedStudents']);
+    final teacher = '${cls['teacher'] ?? 'Not assigned'}';
+    final assigned = cls['assigned'] == true;
+
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Class ${cls['className']}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: c.text,
+              ),
+            ),
+          ),
+          Pill(status, color: color, bg: color.withValues(alpha: 0.12)),
+        ],
+      ),
+      subtitle: Text(
+        'Teacher: $teacher · ${fmt(cls['marked'])} / ${fmt(cls['students'])} marked',
+        style: TextStyle(
+          fontSize: 9.5,
+          color: assigned ? c.muted : c.red,
+          fontWeight: assigned ? FontWeight.w500 : FontWeight.w700,
+        ),
+      ),
+      children: [
+        if (unmarked.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              'All students in this class are marked.',
+              style: TextStyle(fontSize: 10, color: c.green),
+            ),
+          )
+        else ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Not marked (${unmarked.length}):',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: c.red,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final student in unmarked)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${student['name']}',
+                      style: TextStyle(fontSize: 10.5, color: c.text),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '${student['reason']}',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: '${student['reason']}'.contains('Unpaid')
+                            ? c.gold
+                            : c.red,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ],
     );
   }
 }
