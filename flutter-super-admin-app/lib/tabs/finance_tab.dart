@@ -165,8 +165,14 @@ class _FinanceTabState extends State<FinanceTab> {
     final pagedUnpaid = filteredUnpaid.skip((currentPage - 1) * _pageSize).take(_pageSize).toList();
 
     final expectedTotal = toNum(f?['grandExpected']);
-    final rate = toNum(f?['grandCollectedUnlocked'] ?? f?['grandCollected']) /
-        (expectedTotal == 0 ? 1 : expectedTotal);
+    final expectedUnlocked = toNum(f?['grandExpectedUnlocked'] ?? f?['grandExpected']);
+    final collectedUnlocked = toNum(f?['grandCollectedUnlocked'] ?? f?['grandCollected']);
+    final pendingUnlocked = toNum(f?['grandPendingUnlocked'] ?? f?['grandPending']);
+    final advance = toNum(f?['grandAdvance']);
+    final cashCollected = toNum(f?['grandCollected']);
+    final freeRegistration =
+        (cashCollected - collectedUnlocked - advance).clamp(0, double.infinity).toDouble();
+    final rate = collectedUnlocked / (expectedTotal == 0 ? 1 : expectedTotal);
 
     // One card per unlocked month (Meskerem, Tikimt, Hidar, ...)
     final grandMonths = mapList(f?['grandMonths']);
@@ -201,9 +207,25 @@ class _FinanceTabState extends State<FinanceTab> {
       'All Months & Advance',
       const Color(0xFF7C3AED),
       [
-        KV('Cash Collected', birr(f?['grandCollected']), color: c.green),
-        KV('Advance Prepayments', birr(f?['grandAdvance']), color: c.gold),
+        KV('Collected unlocked + advance',
+            birr(collectedUnlocked + advance), color: c.green),
+        KV('Advance Prepayments', birr(advance), color: c.gold),
         KV('Full Year Pending', birr(f?['grandPendingAll']), color: c.red),
+      ],
+    ));
+    monthCards.add(const SizedBox(height: 8));
+    monthCards.add(_monthBox(
+      c,
+      'Cash Reconciliation — what the numbers mean',
+      const Color(0xFF0F766E),
+      [
+        KV('Expected unlocked months', birr(expectedUnlocked)),
+        KV('Collected unlocked months', birr(collectedUnlocked), color: c.green),
+        KV('Still outstanding (unlocked)', birr(pendingUnlocked), color: c.red),
+        KV('Advance prepayments', birr(advance), color: c.gold),
+        if (freeRegistration > 0.5)
+          KV('Free-student registration', birr(freeRegistration), color: c.gold),
+        KV('Total cash collected', birr(cashCollected), color: c.green),
       ],
     ));
 
@@ -314,7 +336,7 @@ class _FinanceTabState extends State<FinanceTab> {
             value: '${fmt(f?['grandCollectedToday'])} Birr',
             valueSize: 30,
             sub:
-                '${T.t('collected')} ${birr(f?['grandCollected'])} · ${(rate * 100).round()}% ${T.t('ofExpected')} ${birr(f?['grandExpected'])}',
+                'Unlocked collected ${birr(collectedUnlocked)} · ${(rate * 100).round()}% of expected ${birr(expectedUnlocked)}',
           ),
           StatGrid(
             children: [
