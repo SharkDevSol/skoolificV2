@@ -1,4 +1,5 @@
 const express = require('express');
+const { getAccessScope, filterClasses } = require('../../services/accessScope');
 const router = express.Router();
 const pool = require('../../config/db');
 const { getEthiopianDayOfWeek, getCurrentEthiopianDate } = require('../../utils/ethiopianCalendar');
@@ -446,7 +447,8 @@ router.get('/students', async (req, res) => {
 // Get all available classes
 router.get('/classes', async (req, res) => {
   try {
-    const result = await getDb(req).query(`
+    const db = getDb(req);
+    const result = await db.query(`
       SELECT table_name 
       FROM information_schema.tables 
       WHERE table_schema = 'classes_schema'
@@ -454,10 +456,12 @@ router.get('/classes', async (req, res) => {
     `);
 
     const classes = result.rows.map(row => row.table_name);
+    req.branchPool = db;
+    const scope = await getAccessScope(req);
 
     res.json({
       success: true,
-      data: classes
+      data: filterClasses(scope, classes)
     });
 
   } catch (error) {

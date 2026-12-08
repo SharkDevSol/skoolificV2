@@ -8,6 +8,7 @@ const fs = require("fs");
 const jwt = require("jsonwebtoken");
 const { authenticateWithBranch } = require("../middleware/branchAuth");
 const { renumberClassTx } = require("../utils/classIdRenumber");
+const { getAccessScope, filterClasses } = require("../services/accessScope");
 
 // Helper function to resolve database pool based on branch code
 const getPool = async (req) => {
@@ -122,7 +123,9 @@ router.get("/classes", async (req, res) => {
       ORDER BY table_name
     `);
     const classes = result.rows.map(row => row.table_name);
-    res.json(classes);
+    req.branchPool = pool;
+    const scope = await getAccessScope(req);
+    res.json(filterClasses(scope, classes));
   } catch (error) {
     console.error("Error fetching classes:", error);
     res.status(500).json({ error: "Failed to fetch classes", details: error.message });

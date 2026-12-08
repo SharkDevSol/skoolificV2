@@ -464,6 +464,8 @@ class ApiService {
     required int globalStaffId,
     required bool isActive,
     required List<String> permissions,
+    List<String> classScope = const [],
+    List<String> staffScope = const [],
     String? username,
     String? password,
   }) async {
@@ -471,6 +473,8 @@ class ApiService {
       final res = await http.put(_u('/api/admin/staff-access/$globalStaffId'), headers: _headers, body: jsonEncode({
         'is_active': isActive,
         'permissions': permissions,
+        'class_scope': classScope,
+        'staff_scope': staffScope,
         if (username != null && username.trim().isNotEmpty) 'username': username.trim(),
         if (password != null && password.trim().isNotEmpty) 'password': password.trim(),
       })).timeout(const Duration(seconds: 25));

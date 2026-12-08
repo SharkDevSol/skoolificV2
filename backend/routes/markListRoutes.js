@@ -1,5 +1,6 @@
 const express = require('express');
 const pool = require('../config/db');
+const { getAccessScope, filterClasses } = require('../services/accessScope');
 const router = express.Router();
 
 let branchAuth = null;
@@ -632,7 +633,8 @@ router.get('/classes', async (req, res) => {
       // school_schema_points.classes may not exist yet — ignore
     }
 
-    res.json(tableClasses);
+    const scope = await getAccessScope({ ...req, branchPool: db });
+    res.json(filterClasses(scope, tableClasses));
   } catch (error) {
     console.error('Error fetching classes:', error);
     res.status(500).json({ error: 'Failed to fetch classes', details: error.message });

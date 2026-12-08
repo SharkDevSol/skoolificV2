@@ -38,6 +38,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   };
 
   List<Map<String, dynamic>> _staff = [];
+  List<String> _classes = [];
   List<Map<String, dynamic>> _access = [];
   final Map<String, Map<String, dynamic>> _creds = {};
   bool _loading = true;
@@ -75,9 +76,11 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       }
       final access = await ApiService().getStaffAccess();
       final creds = await ApiService().getStaffCredentials();
+      final classes = await ApiService().getClasses();
       if (!mounted) return;
       setState(() {
         _staff = staff;
+        _classes = classes..sort();
         _creds.clear();
         for (final c in creds) {
           final id = '${c['global_staff_id'] ?? ''}';
@@ -119,6 +122,12 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     final selected = <String>{};
     final rawPerms = access?['permissions'];
     if (rawPerms is List) selected.addAll(rawPerms.map((e) => '$e'));
+    final selectedClasses = <String>{};
+    final rawClasses = access?['class_scope'];
+    if (rawClasses is List) selectedClasses.addAll(rawClasses.map((e) => '$e'));
+    final selectedStaff = <String>{};
+    final rawStaff = access?['staff_scope'];
+    if (rawStaff is List) selectedStaff.addAll(rawStaff.map((e) => '$e'));
     bool saving = false;
 
     await showDialog(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
@@ -170,6 +179,47 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             value: selected.contains(e.key),
             onChanged: (v) => setSheet(() { if (v == true) selected.add(e.key); else selected.remove(e.key); }),
           )),
+          const Divider(height: 24),
+          const Text('Allowed classes', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 2),
+          const Text('Leave all unselected to allow every class.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            FilterChip(
+              label: const Text('All classes'),
+              selected: selectedClasses.isEmpty,
+              onSelected: (_) => setSheet(() => selectedClasses.clear()),
+            ),
+            for (final cls in _classes)
+              FilterChip(
+                label: Text(cls),
+                selected: selectedClasses.contains(cls),
+                onSelected: (v) => setSheet(() {
+                  if (v) selectedClasses.add(cls); else selectedClasses.remove(cls);
+                }),
+              ),
+          ]),
+          const SizedBox(height: 14),
+          const Text('Staff visibility', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 2),
+          const Text('Leave all unselected to allow every staff member.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            FilterChip(
+              label: const Text('All staff'),
+              selected: selectedStaff.isEmpty,
+              onSelected: (_) => setSheet(() => selectedStaff.clear()),
+            ),
+            for (final s in _staff)
+              if (_sid(s).isNotEmpty)
+                FilterChip(
+                  label: Text('${s['full_name'] ?? s['name'] ?? s['username'] ?? _sid(s)}'),
+                  selected: selectedStaff.contains(_sid(s)),
+                  onSelected: (v) => setSheet(() {
+                    if (v) selectedStaff.add(_sid(s)); else selectedStaff.remove(_sid(s));
+                  }),
+                ),
+          ]),
         ]))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -182,6 +232,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                 globalStaffId: sid,
                 isActive: true,
                 permissions: selected.toList(),
+                classScope: selectedClasses.toList(),
+                staffScope: selectedStaff.toList(),
               );
               setSheet(() => saving = false);
               if (!ctx.mounted) return;
