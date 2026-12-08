@@ -444,6 +444,53 @@ router.get('/report/marks', authenticateToken, authorizeRoles('super_admin'), as
     const termNum = req.query.term ? parseInt(req.query.term) : 1;
     const termPattern = `%_term_${termNum}`;
 
+    const normSubject = (value) => String(value || '')
+      .toLowerCase()
+      .replace(/\bclass\b/g, ' ')
+      .replace(/[^a-z0-9]+/g, '')
+      .trim();
+    const subjectAliases = (value) => {
+      const n = normSubject(value);
+      const out = new Set([n]);
+      if (n.includes('environmentalscience') || n === 'science') {
+        out.add('science');
+        out.add('environmentalscience');
+        out.add('generalscience');
+      }
+      if (n.includes('generalscience')) {
+        out.add('science');
+        out.add('generalscience');
+      }
+      if (n === 'social' || n === 'socialstudies' || n === 'socialstudy') {
+        out.add('social');
+        out.add('socialstudies');
+        out.add('socialstudy');
+      }
+      if (n === 'citizenship' || n === 'citizen' || n === 'civics') {
+        out.add('citizenship');
+        out.add('citizen');
+        out.add('civics');
+      }
+      if (n === 'ict' || n === 'it') {
+        out.add('ict');
+        out.add('it');
+      }
+      if (n === 'tarbiya' || n === 'terbiya' || n === 'tarbia') {
+        out.add('tarbiya');
+        out.add('terbiya');
+        out.add('tarbia');
+      }
+      if (n === 'somali' || n === 'soomali') {
+        out.add('somali');
+        out.add('soomali');
+      }
+      return out;
+    };
+    const subjectSchemaName = (value) => {
+      const n = String(value || '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+      return `subject_${n}_schema`;
+    };
+
     const SUBJECT_MAP = {
       amharic: 'Amharic',
       arabic: 'Arabic',
@@ -601,6 +648,119 @@ router.get('/report/marks', authenticateToken, authorizeRoles('super_admin'), as
           }
         }
 
+        // Mark-list completion: every mapped class + subject, whether the form
+        // and table exist, how many students were marked, and the teacher.
+        const classListRes = await pool.query(
+          `SELECT table_name FROM information_schema.tables WHERE table_schema='classes_schema' ORDER BY table_name`
+        );
+        const mappingRes = await pool.query(
+          `SELECT class_name, subject_name FROM subjects_of_school_schema.subject_class_mappings`
+        ).catch(() => ({ rows: [] }));
+        const teacherRes = await pool.query(
+          `SELECT teacher_name, subject_class FROM subjects_of_school_schema.teachers_subjects`
+        ).catch(() => ({ rows: [] }));
+        const schemaRows = await pool.query(
+          `SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'subject_%_schema'`
+        );
+        const schemaSet = new Set(schemaRows.rows.map((r) => r.schema_name));
+        const teacherByKey = new Map();
+        for (const row of teacherRes.rows) {
+          const match = String(row.subject_class || '').match(/^(.+?)\s+Class\s+(.+)$/i);
+          if (!match) continue;
+          const subject = match[1].trim();
+          const cls = match[2].trim().toLowerCase();
+          for (const alias of subjectAliases(subject)) {
+            teacherByKey.set(`${cls}|${alias}`, row.teacher_name);
+          }
+        }
+        const schemaCandidates = (subject) => {
+          const direct = subjectSchemaName(subject);
+          const n = normSubject(subject);
+          const extra = [];
+          if (n.includes('science')) extra.push('subject_science_schema', 'subject_g_science_schema', 'subject_environmental_science_schema', 'subject_sayinsinaannoo_schema');
+          if (n.includes('social')) extra.push('subject_social_study_schema', 'subject_social_schema');
+          if (n.includes('citizen') || n.includes('civic')) extra.push('subject_citizenship_schema', 'subject_civ_schema');
+          if (n === 'ict' || n === 'it') extra.push('subject_ict_schema', 'subject_it_schema');
+          if (n.includes('tarb') || n.includes('terb')) extra.push('subject_tarbiya_schema', 'subject_tar_schema');
+          if (n.includes('somali')) extra.push('subject_somali_schema', 'subject_afan_oromo_schema');
+          if (n.includes('moral')) extra.push('subject_moral_schema', 'subject_soc_schema');
+          if (n.includes('math')) extra.push('subject_mathematics_schema', 'subject_herrega_schema');
+          if (n.includes('environment')) extra.push('subject_environmental_science_schema', 'subject_science_schema');
+          return [...new Set([direct, ...extra])];
+        };
+
+        const classNamesForForms = classListRes.rows.map((r) => r.table_name);
+        const mappingByClass = new Map();
+        for (const row of mappingRes.rows) {
+          const key = String(row.class_name || '').trim().toUpperCase();
+          if (!mappingByClass.has(key)) mappingByClass.set(key, []);
+          mappingByClass.get(key).push(String(row.subject_name || '').trim());
+        }
+        const markLists = [];
+        for (const className of classNamesForForms) {
+          const subjects = [...new Set(mappingByClass.get(className.toUpperCase()) || [])];
+          for (const subject of subjects) {
+            const tableName = `${className.toLowerCase()}_term_${termNum}`;
+            let schema = null;
+            let exists = false;
+            for (const candidate of schemaCandidates(subject)) {
+              if (!schemaSet.has(candidate)) continue;
+              const check = await pool.query(
+                'SELECT 1 FROM information_schema.tables WHERE table_schema=$1 AND table_name=$2 LIMIT 1',
+                [candidate, tableName]
+              );
+              if (check.rows.length) {
+                schema = candidate;
+                exists = true;
+                break;
+              }
+              if (!schema) schema = candidate;
+            }
+            let students = 0;
+            let marked = 0;
+            if (exists) {
+              try {
+                const stats = (await pool.query(
+                  `SELECT count(*)::int AS students,
+                          count(*) FILTER (WHERE COALESCE(total,0) > 0)::int AS marked
+                     FROM "${schema}"."${tableName}"`
+                )).rows[0];
+                students = stats?.students || 0;
+                marked = stats?.marked || 0;
+              } catch (_) {}
+            }
+            const teacher = teacherByKey.get(`${className.toLowerCase()}|${normSubject(subject)}`)
+              || [...subjectAliases(subject)].map((a) => teacherByKey.get(`${className.toLowerCase()}|${a}`)).find(Boolean)
+              || null;
+            let status = 'No form';
+            if (exists) {
+              if (marked === 0) status = 'Not used';
+              else if (students > 0 && marked >= students) status = 'Complete';
+              else status = 'Partial';
+            }
+            markLists.push({
+              className,
+              subject,
+              teacher: teacher || 'Not assigned',
+              assigned: !!teacher,
+              exists,
+              students,
+              marked,
+              unmarked: Math.max(students - marked, 0),
+              status,
+            });
+          }
+        }
+        const markListSummary = {
+          total: markLists.length,
+          used: markLists.filter((m) => m.marked > 0).length,
+          notUsed: markLists.filter((m) => m.marked === 0).length,
+          notAssigned: markLists.filter((m) => !m.assigned).length,
+          complete: markLists.filter((m) => m.status === 'Complete').length,
+          partial: markLists.filter((m) => m.status === 'Partial').length,
+          noForm: markLists.filter((m) => !m.exists).length,
+        };
+
         const avg = branchScoreCount > 0 ? Math.round((branchScoreSum / branchScoreCount) * 10) / 10 : 0;
 
         return {
@@ -610,7 +770,9 @@ router.get('/report/marks', authenticateToken, authorizeRoles('super_admin'), as
             totalGradedStudents: totalBranchGradedStudents,
             subjectsCount: totalBranchSubjects,
             avgScore: avg,
-            classes: classSummaries
+            classes: classSummaries,
+            markLists,
+            markListSummary
           },
           gradedStudents: totalBranchGradedStudents,
           subjectsCount: totalBranchSubjects,

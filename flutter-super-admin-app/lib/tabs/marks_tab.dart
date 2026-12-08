@@ -180,6 +180,7 @@ class _MarksTabState extends State<MarksTab> {
               ),
             ],
           ),
+          _markListCompletion(c, allBranches, q),
           SectionTitle('Top Performing Students by Class & Branch'),
           if (allBranches.isEmpty)
             CardBox(child: EmptyBox(T.t('noBranchData')))
@@ -220,6 +221,180 @@ class _MarksTabState extends State<MarksTab> {
               .toList(),
           onChanged: onChanged,
         ),
+      ),
+    );
+  }
+
+  Widget _markListCompletion(
+    AppColors c,
+    List<Map<String, dynamic>> branches,
+    String q,
+  ) {
+    final allRows = <Map<String, dynamic>>[];
+    for (final b in branches) {
+      for (final row in mapList(b['markLists'])) {
+        final cls = (row['className'] ?? '').toString();
+        if (_classFilter != 'ALL' &&
+            cls.toUpperCase() != _classFilter.toUpperCase()) {
+          continue;
+        }
+        if (q.isNotEmpty) {
+          final hay = '${row['subject']} ${row['teacher']} $cls'.toLowerCase();
+          if (!hay.contains(q)) continue;
+        }
+        allRows.add({...row, 'branchName': b['branchName']});
+      }
+    }
+    if (allRows.isEmpty) return const SizedBox.shrink();
+
+    int count(String key, Object? value) =>
+        allRows.where((r) => r[key] == value).length;
+    final used = allRows.where((r) => (toNum(r['marked']) > 0)).length;
+    final notUsed = allRows.length - used;
+    final notAssigned = allRows.where((r) => r['assigned'] != true).length;
+    final complete = count('status', 'Complete');
+    final partial = count('status', 'Partial');
+
+    final byBranch = <String, List<Map<String, dynamic>>>{};
+    for (final row in allRows) {
+      final key = '${row['branchName']}';
+      (byBranch[key] ??= []).add(row);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle('Mark-list completion & teacher assignment'),
+        StatGrid(
+          children: [
+            StatCard(label: 'Mark lists', value: '$used / ${allRows.length} used'),
+            StatCard(
+              label: 'Complete',
+              value: '$complete',
+              valueColor: c.green,
+            ),
+            StatCard(
+              label: 'Partial',
+              value: '$partial',
+              valueColor: c.gold,
+            ),
+            StatCard(
+              label: 'Not used',
+              value: '$notUsed',
+              valueColor: c.red,
+            ),
+            StatCard(
+              label: 'No teacher',
+              value: '$notAssigned',
+              valueColor: c.red,
+            ),
+          ],
+        ),
+        for (final branch in byBranch.entries)
+          CardBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  branch.key,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: c.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final cls in _groupByClass(branch.value).entries)
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 8),
+                    title: Text(
+                      'Class ${cls.key}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: c.text,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${cls.value.where((r) => toNum(r['marked']) > 0).length} used · '
+                      '${cls.value.where((r) => r['assigned'] != true).length} no teacher',
+                      style: TextStyle(fontSize: 9.5, color: c.muted),
+                    ),
+                    children: [
+                      for (final row in cls.value) _markListRow(c, row),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Map<String, List<Map<String, dynamic>>> _groupByClass(
+      List<Map<String, dynamic>> rows) {
+    final out = <String, List<Map<String, dynamic>>>{};
+    for (final row in rows) {
+      final cls = '${row['className'] ?? ''}';
+      (out[cls] ??= []).add(row);
+    }
+    final keys = out.keys.toList()..sort();
+    return {for (final k in keys) k: out[k]!};
+  }
+
+  Widget _markListRow(AppColors c, Map<String, dynamic> row) {
+    final status = '${row['status'] ?? 'No form'}';
+    final color = status == 'Complete'
+        ? c.green
+        : status == 'Partial'
+            ? c.gold
+            : status == 'Not used'
+                ? c.red
+                : c.muted;
+    final assigned = row['assigned'] == true;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${row['subject']}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.text,
+                  ),
+                ),
+                Text(
+                  assigned
+                      ? 'Teacher: ${row['teacher']}'
+                      : 'Teacher: not assigned',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    color: assigned ? c.muted : c.red,
+                    fontWeight: assigned ? FontWeight.w500 : FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Pill(status, color: color, bg: color.withValues(alpha: 0.12)),
+              const SizedBox(height: 3),
+              Text(
+                '${fmt(row['marked'])} / ${fmt(row['students'])} marked',
+                style: TextStyle(fontSize: 9, color: c.muted),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
