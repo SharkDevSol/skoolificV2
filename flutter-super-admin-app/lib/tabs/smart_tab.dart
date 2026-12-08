@@ -1335,7 +1335,7 @@ class _SmartTabState extends State<SmartTab> {
         ...rows.map((e) {
           final percentage = _asDouble(e['percentage']);
           final color = _rateColor(percentage);
-          final grade = '${e['grade'] ?? ''}'.trim();
+          final grade = '${e['rating_label'] ?? e['grade'] ?? ''}'.trim();
           final subject = '${e['subject'] ?? ''}'.trim();
           final subjectClass = '${e['subject_class'] ?? ''}'.trim();
           return CardBox(
@@ -1383,7 +1383,7 @@ class _SmartTabState extends State<SmartTab> {
                   ),
                 const SizedBox(height: 4),
                 Text(
-                  '${_fullDate(e['date'] ?? e['created_at'])}'
+                  '${_fullDate(e['evaluation_date'] ?? e['date'] ?? e['created_at'])}'
                   '${e['total_score'] != null && e['max_score'] != null ? ' · ${e['total_score']} / ${e['max_score']}' : ''}',
                   style: TextStyle(fontSize: 9.5, color: c.muted),
                 ),
