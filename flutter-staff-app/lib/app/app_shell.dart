@@ -474,11 +474,10 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     final isSelected = _currentIndex == index;
     final color = isSelected ? Colors.white : Colors.white60;
 
-    return GestureDetector(
-      onTap: () => _tabController.animateTo(index),
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: 56,
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _tabController.animateTo(index),
+        behavior: HitTestBehavior.opaque,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -492,7 +491,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
               ),
               maxLines: 1,
-              overflow: TextOverflow.clip,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
             ),
           ],
         ),

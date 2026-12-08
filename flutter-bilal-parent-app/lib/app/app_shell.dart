@@ -232,6 +232,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final compact = MediaQuery.sizeOf(context).width < 380;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -241,8 +242,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             // 10.4: Floating Top Header — gradient + glow
             AnimatedContainer(
               duration: const Duration(milliseconds: 300),
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              margin: EdgeInsets.symmetric(horizontal: compact ? 8 : 16, vertical: compact ? 4 : 8),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: compact ? 8 : 12),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
@@ -261,26 +262,28 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
               ),
               child: Row(
                 children: [
-                  Image.asset('assets/images/logo.png', width: 32, height: 32),
-                  const SizedBox(width: 12),
-                  const Expanded(
+                  Image.asset('assets/images/logo.png', width: compact ? 26 : 32, height: compact ? 26 : 32),
+                  SizedBox(width: compact ? 6 : 12),
+                  Expanded(
                     child: Text(
                       'Bilal Parent',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 18,
+                        fontSize: compact ? 15 : 18,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
                       ),
                     ),
                   ),
 
-                  const SizedBox(width: 8),
+                  SizedBox(width: compact ? 4 : 8),
                   // T3: update button is COMPLETELY HIDDEN unless a newer
                   // version the user hasn't taken is available on the server
                   GestureDetector(
                     onTap: _manualRefresh,
                     child: CircleAvatar(
-                      radius: 16,
+                      radius: compact ? 14 : 16,
                       backgroundColor: AppColors.primaryLight,
                       child: _refreshing
                           ? const SizedBox(
@@ -291,20 +294,20 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                                 color: AppColors.primary,
                               ),
                             )
-                          : const Icon(Icons.refresh, size: 20, color: AppColors.primary),
+                          : Icon(Icons.refresh, size: compact ? 18 : 20, color: AppColors.primary),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: compact ? 4 : 8),
                   if (_updateAvailable)
                     GestureDetector(
                       onTap: _checkForUpdate,
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          const CircleAvatar(
-                            radius: 16,
+                          CircleAvatar(
+                            radius: compact ? 14 : 16,
                             backgroundColor: AppColors.primaryLight,
-                            child: Icon(Icons.system_update, size: 20, color: AppColors.primary),
+                            child: Icon(Icons.system_update, size: compact ? 18 : 20, color: AppColors.primary),
                           ),
                           Positioned(
                             right: -2,
@@ -322,27 +325,27 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                         ],
                       ),
                     ),
-                  if (_updateAvailable) const SizedBox(width: 8),
+                  if (_updateAvailable) SizedBox(width: compact ? 4 : 8),
                   // 6.1: notification bell next to profile icon, always visible
                   GestureDetector(
                     onTap: () {
                       Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsTab()));
                     },
-                    child: const CircleAvatar(
-                      radius: 16,
+                    child: CircleAvatar(
+                      radius: compact ? 14 : 16,
                       backgroundColor: AppColors.primaryLight,
-                      child: Icon(Icons.notifications_none, size: 20, color: AppColors.primary),
+                      child: Icon(Icons.notifications_none, size: compact ? 18 : 20, color: AppColors.primary),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: compact ? 4 : 8),
                   GestureDetector(
                     onTap: () {
                       Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsTab()));
                     },
-                    child: const CircleAvatar(
-                      radius: 16,
+                    child: CircleAvatar(
+                      radius: compact ? 14 : 16,
                       backgroundColor: AppColors.primaryLight,
-                      child: Icon(Icons.person, size: 20, color: AppColors.primary),
+                      child: Icon(Icons.person, size: compact ? 18 : 20, color: AppColors.primary),
                     ),
                   ),
                 ],
@@ -444,11 +447,10 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     final isSelected = _currentIndex == index;
     final color = isSelected ? Colors.white : Colors.white60;
     
-    return GestureDetector(
-      onTap: () => _tabController.animateTo(index),
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: 56,
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _tabController.animateTo(index),
+        behavior: HitTestBehavior.opaque,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
