@@ -91,6 +91,10 @@ class _SmartTabState extends State<SmartTab> {
   DateTime? _homeworkTo;
   List<Map<String, dynamic>> _homework = [];
 
+  List<Map<String, dynamic>> _evaluations = [];
+  bool _evalLoading = false;
+  String _evalSearch = '';
+
   String get _branch =>
       widget.branch == 'ALL' ? (kNoble ? 'NOBLE' : 'IQRA1') : widget.branch;
 
@@ -161,7 +165,12 @@ class _SmartTabState extends State<SmartTab> {
         _syncSubject();
         _loading = false;
       });
-      await Future.wait([_loadAttendance(), _loadMarks(), _loadHomework()]);
+      await Future.wait([
+        _loadAttendance(),
+        _loadMarks(),
+        _loadHomework(),
+        _loadEvaluations(),
+      ]);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -292,10 +301,33 @@ class _SmartTabState extends State<SmartTab> {
     });
   }
 
+  Future<void> _loadEvaluations() async {
+    setState(() => _evalLoading = true);
+    try {
+      final res = await Api.getBranchJson(
+        '/teacher-evaluations/submissions',
+        _branch,
+      );
+      if (!mounted) return;
+      final root = res.body;
+      final list = root is Map ? root['data'] : null;
+      setState(() {
+        _evaluations = list is List
+            ? list.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+            : [];
+        _evalLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _evalLoading = false);
+    }
+  }
+
   Future<void> _refreshCurrent() async {
     if (_view == 0) return _loadAttendance();
     if (_view == 1) return _loadMarks();
-    return _loadHomework();
+    if (_view == 2) return _loadHomework();
+    return _loadEvaluations();
   }
 
   @override
@@ -312,13 +344,14 @@ class _SmartTabState extends State<SmartTab> {
       onRefresh: _refreshCurrent,
       children: [
         Segmented(
-          options: const ['Attendance', 'Marks', 'Homework'],
+          options: const ['Attendance', 'Marks', 'Homework', 'Evaluations'],
           value: _view,
           onChanged: (value) {
             setState(() => _view = value);
             if (value == 0) _loadAttendance();
             if (value == 1) _loadMarks();
             if (value == 2) _loadHomework();
+            if (value == 3) _loadEvaluations();
           },
         ),
         const SizedBox(height: 10),
@@ -341,6 +374,7 @@ class _SmartTabState extends State<SmartTab> {
         if (_view == 0) ..._attendanceView(c),
         if (_view == 1) ..._marksView(c),
         if (_view == 2) ..._homeworkView(c),
+        if (_view == 3) ..._evaluationsView(c),
       ],
     );
   }
@@ -1142,6 +1176,35 @@ class _SmartTabState extends State<SmartTab> {
           ],
         ),
       ),
+      if (_homework.isNotEmpty)
+        StatGrid(
+          children: [
+            StatCard(label: 'Homework', value: '${_homework.length}'),
+            StatCard(
+              label: 'Students scored',
+              value: '${_homework.fold<int>(0, (s, e) => s + _asInt(e['score_count']))}',
+            ),
+            StatCard(
+              label: 'Average',
+              value: () {
+                final scored = _homework.where((e) => _asInt(e['score_count']) > 0).toList();
+                if (scored.isEmpty) return '-';
+                final avg = scored.fold<double>(
+                      0,
+                      (s, e) => s + _asDouble(e['average_score']),
+                    ) /
+                    scored.length;
+                return avg.toStringAsFixed(1);
+              }(),
+              valueColor: const Color(0xFF2E7D32),
+            ),
+            StatCard(
+              label: 'Zero scores',
+              value: '${_homework.fold<int>(0, (s, e) => s + _asInt(e['zero_count']))}',
+              valueColor: const Color(0xFFC62828),
+            ),
+          ],
+        ),
       if (_homework.isEmpty)
         const EmptyBox('No homework for these filters')
       else
@@ -1188,6 +1251,157 @@ class _SmartTabState extends State<SmartTab> {
                 ),
               ),
             )),
+    ];
+  }
+
+  List<Widget> _evaluationsView(AppColors c) {
+    final q = _evalSearch.trim().toLowerCase();
+    final rows = _evaluations.where((e) {
+      if (q.isEmpty) return true;
+      final hay = '${e['teacher_name']} ${e['form_name']} ${e['subject']} ${e['subject_class']}'
+          .toLowerCase();
+      return hay.contains(q);
+    }).toList();
+    final teachers = _evaluations
+        .map((e) => '${e['teacher_name'] ?? ''}'.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    final percentages = _evaluations
+        .map((e) => _asDouble(e['percentage']))
+        .where((p) => p > 0)
+        .toList();
+    final average = percentages.isEmpty
+        ? 0.0
+        : percentages.reduce((a, b) => a + b) / percentages.length;
+
+    return [
+      StatGrid(
+        children: [
+          StatCard(label: 'Evaluations', value: '${_evaluations.length}'),
+          StatCard(label: 'Teachers', value: '${teachers.length}'),
+          StatCard(
+            label: 'Average score',
+            value: percentages.isEmpty ? '-' : '${average.toStringAsFixed(1)}%',
+            valueColor: _rateColor(average),
+          ),
+        ],
+      ),
+      CardBox(
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Icon(Icons.rate_review_outlined, size: 16, color: c.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Teacher evaluation report',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: c.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: c.input,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: c.line),
+              ),
+              child: TextField(
+                style: TextStyle(fontSize: 12, color: c.text),
+                decoration: InputDecoration(
+                  hintText: 'Search teacher or form...',
+                  hintStyle: TextStyle(fontSize: 11, color: c.muted),
+                  border: InputBorder.none,
+                  icon: Icon(Icons.search, size: 16, color: c.muted),
+                ),
+                onChanged: (v) => setState(() => _evalSearch = v),
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (_evalLoading && _evaluations.isEmpty)
+        const LoadingBox(text: 'Loading evaluations...')
+      else if (rows.isEmpty)
+        const EmptyBox('No teacher evaluations saved yet')
+      else
+        ...rows.map((e) {
+          final percentage = _asDouble(e['percentage']);
+          final color = _rateColor(percentage);
+          final grade = '${e['grade'] ?? ''}'.trim();
+          final subject = '${e['subject'] ?? ''}'.trim();
+          final subjectClass = '${e['subject_class'] ?? ''}'.trim();
+          return CardBox(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${e['teacher_name'] ?? 'Teacher'}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: c.text,
+                        ),
+                      ),
+                    ),
+                    Pill(
+                      grade.isEmpty ? '${percentage.toStringAsFixed(1)}%' : grade,
+                      color: color,
+                      bg: color.withValues(alpha: 0.12),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${percentage.toStringAsFixed(1)}%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${e['form_name'] ?? 'Evaluation'}',
+                  style: TextStyle(fontSize: 10.5, color: c.muted),
+                ),
+                if (subject.isNotEmpty || subjectClass.isNotEmpty)
+                  Text(
+                    [subject, subjectClass].where((x) => x.isNotEmpty).join(' · '),
+                    style: TextStyle(fontSize: 9.5, color: c.muted),
+                  ),
+                const SizedBox(height: 4),
+                Text(
+                  '${_fullDate(e['date'] ?? e['created_at'])}'
+                  '${e['total_score'] != null && e['max_score'] != null ? ' · ${e['total_score']} / ${e['max_score']}' : ''}',
+                  style: TextStyle(fontSize: 9.5, color: c.muted),
+                ),
+                if ('${e['note'] ?? ''}'.trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${e['note']}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontStyle: FontStyle.italic,
+                      color: c.text,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }),
     ];
   }
 
