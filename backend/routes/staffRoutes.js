@@ -1,4 +1,5 @@
 // routes/staffRoutes.js - FIXED PHONE NUMBER TYPE
+const { getAccessScope, filterStaff } = require('../services/accessScope');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
@@ -1890,7 +1891,9 @@ router.get('/data/:staffType/:className', async (req, res) => {
     }
     
     const { rows } = await branchPool.query(query);
-    res.json({ data: rows });
+    req.branchPool = branchPool;
+    const scope = await getAccessScope(req);
+    res.json({ data: filterStaff(scope, rows, 'global_staff_id') });
   } catch (e) {
     res
       .status(500)
@@ -2560,12 +2563,15 @@ router.get('/', authenticateWithBranch, async (req, res) => {
       }
     }
 
-    console.log(`âœ… Found ${staff.length} staff members`);
-    
+    console.log(`Found ${staff.length} staff members`);
+
+    req.branchPool = branchPool;
+    const scope = await getAccessScope(req);
+    const visibleStaff = filterStaff(scope, staff, 'global_staff_id');
     res.json({ 
       success: true,
-      data: staff,
-      count: staff.length
+      data: visibleStaff,
+      count: visibleStaff.length
     });
 
   } catch (error) {
