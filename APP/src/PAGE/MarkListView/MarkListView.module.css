@@ -790,3 +790,65 @@
     font-size: 0.8rem;
   }
 }
+
+/* Print: show the whole mark list, not only the visible half of the table */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 6mm;
+  }
+
+  :global(body) * {
+    visibility: hidden;
+  }
+
+  .tableContainer,
+  .tableContainer * {
+    visibility: visible;
+  }
+
+  .tableContainer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border: none;
+    background: #fff;
+  }
+
+  .tableWrapper {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  .markTable {
+    width: 100% !important;
+    min-width: 0 !important;
+    font-size: 6.5px !important;
+    table-layout: auto !important;
+  }
+
+  .markTable th,
+  .markTable td {
+    padding: 1.5px 3px !important;
+    font-size: 6.5px !important;
+    white-space: normal !important;
+  }
+
+  .stickyCol,
+  .stickyCol2 {
+    position: static !important;
+    left: auto !important;
+    box-shadow: none !important;
+  }
+
+  .actions,
+  .filtersCard,
+  .pageHeader,
+  .statsGrid {
+    display: none !important;
+  }
+}

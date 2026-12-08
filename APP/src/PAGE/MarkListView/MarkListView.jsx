@@ -17,8 +17,8 @@ import {
   XCircle
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import styles from './MarkListView.module.css';
 
 import Button from '../../COMPONENTS/Button/Button';
@@ -176,6 +176,8 @@ const MarkListView = ({
 
         const studentMap = {};
         const subjectNames = [];
+        const threshold = Number(passMark);
+        const passThreshold = Number.isFinite(threshold) && threshold > 0 ? threshold : 50;
 
         for (const { subject, data } of results) {
           if (!data?.markList?.length) continue;
@@ -185,20 +187,24 @@ const MarkListView = ({
             if (!studentMap[name]) {
               studentMap[name] = { studentName: name, subjects: {}, totalMarks: 0, subjectCount: 0, passedSubjects: 0, failedSubjects: 0 };
             }
-            const total = Math.min(row.total || 0, 100);
-            studentMap[name].subjects[subject] = { total, status: row.pass_status || 'Fail' };
+            const total = Math.min(Number(row.total) || 0, 100);
+            const subjectPassed = total >= passThreshold;
+            studentMap[name].subjects[subject] = { total, status: subjectPassed ? 'Pass' : 'Fail' };
             studentMap[name].totalMarks += total;
             studentMap[name].subjectCount++;
-            row.pass_status === 'Pass' ? studentMap[name].passedSubjects++ : studentMap[name].failedSubjects++;
+            subjectPassed ? studentMap[name].passedSubjects++ : studentMap[name].failedSubjects++;
           }
         }
 
         const rankings = Object.values(studentMap)
-          .map((s) => ({
-            ...s,
-            average: s.subjectCount > 0 ? s.totalMarks / s.subjectCount : 0,
-            overallStatus: s.failedSubjects === 0 && s.subjectCount > 0 ? 'Pass' : 'Fail',
-          }))
+          .map((s) => {
+            const average = s.subjectCount > 0 ? s.totalMarks / s.subjectCount : 0;
+            return {
+              ...s,
+              average,
+              overallStatus: s.subjectCount > 0 && average >= passThreshold ? 'Pass' : 'Fail',
+            };
+          })
           .sort((a, b) => b.average - a.average)
           .map((s, i) => ({ ...s, rank: i + 1 }));
 
@@ -219,7 +225,7 @@ const MarkListView = ({
       }
     };
     fetchRanking();
-  }, [selectedClass, selectedTerm, viewMode, subjects, passMarkVersion]);
+  }, [selectedClass, selectedTerm, viewMode, subjects, passMarkVersion, passMark]);
 
   // "All Terms": consolidated totals/averages/ranks per term + final rank
   useEffect(() => {
@@ -273,25 +279,25 @@ const MarkListView = ({
       }
     }
 
+    const threshold = Number(passMark);
+    const passThreshold = Number.isFinite(threshold) && threshold > 0 ? threshold : 50;
     const rows = [...byStudent.values()].map((row) => {
       let grandTotal = 0;
       let grandCount = 0;
       let hasData = false;
-      let allPass = true;
       for (const term of terms) {
         const t = row.perTerm[term.termNumber];
         if (!t) continue;
         hasData = true;
         grandTotal += t.total;
         grandCount += t.subjectCount;
-        if (t.status !== 'Pass') allPass = false;
       }
       const average = grandCount > 0 ? grandTotal / grandCount : 0;
       return {
         ...row,
         grandTotal,
         average,
-        status: hasData ? (allPass ? 'Pass' : 'Fail') : 'Fail',
+        status: hasData ? (average >= passThreshold ? 'Pass' : 'Fail') : 'Fail',
       };
     });
 
@@ -304,14 +310,15 @@ const MarkListView = ({
       .forEach((row, index) => { row.grandRank = index + 1; });
 
     return { terms, subjects, rows };
-  }, [allTermsData]);
+  }, [allTermsData, passMark]);
 
   const effectiveBands = useMemo(() => (
     kgOnly && Array.isArray(gradeBands) && gradeBands.length ? gradeBands : DEFAULT_GRADE_BANDS
   ), [kgOnly, gradeBands]);
 
-  const positionMode = kgOnly ? (rankDisplayOverride || 'grade') : 'rank';
-  const showGradeColumn = positionMode === 'rank';
+  const positionMode = kgOnly ? (rankDisplayOverride || 'rank') : 'rank';
+  // KG mark lists have no grade column; G1-G10 keep the grade column.
+  const showGradeColumn = !kgOnly;
 
   const calculateGrade = (marks) => {
     if (kgOnly) return gradeForMark(marks, effectiveBands);
@@ -341,16 +348,16 @@ const MarkListView = ({
   })();
 
   const statusForTotal = (total) => {
-    if (!kgOnly) return null;
     const n = Number(total);
     return Number.isFinite(n) && n >= effectivePassMark ? 'Pass' : 'Fail';
   };
 
   const overallStatusFor = (student) => {
-    if (!kgOnly) return student.overallStatus || 'N/A';
-    const subjects = Object.values(student.subjects || {});
-    if (!subjects.length) return student.overallStatus || 'Fail';
-    return subjects.every(s => Number(s.total) >= effectivePassMark) ? 'Pass' : 'Fail';
+    const average = Number(student.average);
+    if (Number.isFinite(average)) {
+      return average >= effectivePassMark ? 'Pass' : 'Fail';
+    }
+    return student.overallStatus || 'Fail';
   };
 
   const saveClassPassMark = async () => {
@@ -397,9 +404,9 @@ const MarkListView = ({
   const totalStudents = filteredStudents.length;
   const marks = filteredStudents.map((s) => s.total || 0);
   const averageMark = marks.length > 0 ? (marks.reduce((a, b) => a + b, 0) / marks.length).toFixed(1) : 0;
-  const passCount = kgOnly
-    ? filteredStudents.filter((s) => statusForTotal(s.total || 0) === 'Pass').length
-    : filteredStudents.filter((s) => s.pass_status === 'Pass').length;
+  const passCount = filteredStudents.filter(
+    (s) => statusForTotal(s.total || 0) === 'Pass'
+  ).length;
   const failCount = totalStudents - passCount;
 
   // Get mark components from config
@@ -437,12 +444,30 @@ const MarkListView = ({
     [termCount, t]
   );
 
+  const downloadWorkbook = (rows, sheetName, filename) => {
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+    const output = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([output], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
   const exportToExcel = () => {
     if (selectedTerm === 'all') {
       const terms = allTermsSummary?.terms || [];
       const subjects = allTermsSummary?.subjects || [];
-      const rows = allTermRows.map((row) => {
-        const out = { 'Final Rank': row.finalRank, 'Student Name': row.studentName };
+      const rows = allTermRows.map((row, index) => {
+        const out = { No: index + 1, 'Student Name': row.studentName };
         terms.forEach((term) => {
           const t = row.perTerm[term.termNumber];
           subjects.forEach((subject) => {
@@ -457,69 +482,171 @@ const MarkListView = ({
         });
         out['Grand Total'] = Number(row.grandTotal).toFixed(0);
         out['Grand Average'] = Number(row.average).toFixed(1);
-        out['Grand Rank'] = row.grandRank;
+        out['Rank'] = row.grandRank;
         out['Status'] = row.status;
         return out;
       });
-      const worksheet = XLSX.utils.json_to_sheet(rows);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'All Terms');
-      XLSX.writeFile(workbook, `${selectedClass}_All_Terms_Rankings.xlsx`);
+      downloadWorkbook(rows, 'All Terms', `${selectedClass}_All_Terms_Rankings.xlsx`);
       return;
     }
 
     if (viewMode === 'subject') {
-      const worksheet = XLSX.utils.json_to_sheet(
-        sortedStudents.map((student, index) => {
-          const row = { Rank: index + 1, 'Student Name': student.student_name };
-          markComponents.forEach((comp) => {
-            const key = comp.name.toLowerCase().replace(/\s+/g, '_');
-            row[comp.name] = student[key] || 0;
-          });
-          row['Total'] = student.total || 0;
-          row['Grade'] = calculateGrade(student.total || 0);
-          row['Status'] = kgOnly ? statusForTotal(student.total || 0) : (student.pass_status || 'N/A');
-          return row;
-        })
+      const rows = sortedStudents.map((student, index) => {
+        const row = { No: index + 1, 'Student Name': student.student_name };
+        markComponents.forEach((comp) => {
+          const key = comp.name.toLowerCase().replace(/\s+/g, '_');
+          row[comp.name] = student[key] || 0;
+        });
+        row['Total'] = student.total || 0;
+        if (showGradeColumn) row['Grade'] = calculateGrade(student.total || 0);
+        row['Rank'] = index + 1;
+        row['Status'] = statusForTotal(student.total || 0);
+        return row;
+      });
+      downloadWorkbook(
+        rows,
+        'Mark List',
+        `${selectedClass}_${selectedSubject}_Term${selectedTerm}_Marks.xlsx`
       );
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Mark List');
-      XLSX.writeFile(workbook, `${selectedClass}_${selectedSubject}_Term${selectedTerm}_Marks.xlsx`);
     } else {
-      // Export ranking with all subjects
-      const worksheet = XLSX.utils.json_to_sheet(
-        (rankingData?.rankings || []).map((student) => {
-          const row = { Rank: student.rank, 'Student Name': student.studentName };
-          allSubjects.forEach((subject) => {
-            row[subject] = student.subjects?.[subject]?.total || '-';
-          });
-          row['Total'] = student.totalMarks?.toFixed(1) || 0;
-          row['Average'] = student.average?.toFixed(1) || 0;
-          row['Grade'] = calculateGrade(student.average || 0);
-          row['Status'] = kgOnly ? overallStatusFor(student) : (student.overallStatus || 'N/A');
-          return row;
-        })
+      const rows = (rankingData?.rankings || []).map((student, index) => {
+        const row = { No: index + 1, 'Student Name': student.studentName };
+        allSubjects.forEach((subject) => {
+          row[subject] = student.subjects?.[subject]?.total ?? '-';
+        });
+        row['Total'] = student.totalMarks?.toFixed(1) || 0;
+        row['Average'] = student.average?.toFixed(1) || 0;
+        if (showGradeColumn) row['Grade'] = calculateGrade(student.average || 0);
+        row['Rank'] = student.rank;
+        row['Status'] = overallStatusFor(student);
+        return row;
+      });
+      downloadWorkbook(
+        rows,
+        'Class Ranking',
+        `${selectedClass}_Term${selectedTerm}_AllSubjects_Rankings.xlsx`
       );
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Class Ranking');
-      XLSX.writeFile(workbook, `${selectedClass}_Term${selectedTerm}_AllSubjects_Rankings.xlsx`);
     }
   };
 
   const exportToPDF = () => {
-    const input = markListRef.current;
-    html2canvas(input, { scale: 2 }).then((canvas) => {
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF('l', 'mm', 'a4'); // Landscape for more columns
-      const imgWidth = 297;
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
-      pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
-      const filename =
-        viewMode === 'subject'
-          ? `${selectedClass}_${selectedSubject}_Term${selectedTerm}_Marks.pdf`
-          : `${selectedClass}_Term${selectedTerm}_AllSubjects_Rankings.pdf`;
-      pdf.save(filename);
+    const doc = new jsPDF('l', 'mm', 'a4');
+    const title = selectedTerm === 'all'
+      ? `${selectedClass} — All Terms`
+      : viewMode === 'subject'
+        ? `${selectedClass} — ${selectedSubject} — Term ${selectedTerm}`
+        : `${selectedClass} — All Subjects — Term ${selectedTerm}`;
+    doc.setFontSize(14);
+    doc.text(title, 10, 12);
+    doc.setFontSize(9);
+    doc.text(
+      `Pass mark: ${effectivePassMark}%   ·   ${kgOnly ? 'KG' : 'Grade'} Mark List`,
+      10,
+      18
+    );
+
+    let head = [];
+    let body = [];
+    let filename = '';
+
+    if (selectedTerm === 'all') {
+      const terms = allTermsSummary?.terms || [];
+      const subjects = allTermsSummary?.subjects || [];
+      head = ['No', 'Student'];
+      terms.forEach((term) => {
+        subjects.forEach((subject) => head.push(`T${term.termNumber} ${subject}`));
+        head.push(`T${term.termNumber} Total`, `T${term.termNumber} Avg`, `T${term.termNumber} Rank`);
+      });
+      head.push('Grand Total', 'Grand Average', 'Rank', 'Status');
+      body = allTermRows.map((row, index) => {
+        const cells = [index + 1, row.studentName];
+        terms.forEach((term) => {
+          const t = row.perTerm[term.termNumber];
+          subjects.forEach((subject) => {
+            const sd = t?.subjects?.[subject];
+            cells.push(sd !== undefined && sd !== null ? String(Number(sd.total) || 0) : '-');
+          });
+          cells.push(
+            t ? Number(t.total).toFixed(0) : '-',
+            t ? Number(t.average).toFixed(1) : '-',
+            t?.rank ?? '-'
+          );
+        });
+        cells.push(
+          Number(row.grandTotal).toFixed(0),
+          Number(row.average).toFixed(1),
+          row.grandRank,
+          row.status
+        );
+        return cells;
+      });
+      filename = `${selectedClass}_All_Terms_Mark_List.pdf`;
+    } else if (viewMode === 'subject') {
+      head = ['No', 'Student', ...markComponents.map((c) => c.name), 'Total'];
+      if (showGradeColumn) head.push('Grade');
+      head.push('Rank', 'Status');
+      body = sortedStudents.map((student, index) => {
+        const cells = [index + 1, student.student_name];
+        markComponents.forEach((comp) => {
+          const key = comp.name.toLowerCase().replace(/\s+/g, '_');
+          cells.push(String(student[key] || 0));
+        });
+        cells.push(String(student.total || 0));
+        if (showGradeColumn) cells.push(calculateGrade(student.total || 0));
+        cells.push(String(index + 1), statusForTotal(student.total || 0));
+        return cells;
+      });
+      filename = `${selectedClass}_${selectedSubject}_Term${selectedTerm}_Marks.pdf`;
+    } else {
+      head = ['No', 'Student', ...allSubjects, 'Total', 'Average'];
+      if (showGradeColumn) head.push('Grade');
+      head.push('Rank', 'Status');
+      body = (rankingData?.rankings || []).map((student, index) => {
+        const cells = [index + 1, student.studentName];
+        allSubjects.forEach((subject) => {
+          cells.push(String(student.subjects?.[subject]?.total ?? '-'));
+        });
+        cells.push(
+          student.totalMarks?.toFixed(1) || '0',
+          student.average?.toFixed(1) || '0'
+        );
+        if (showGradeColumn) cells.push(calculateGrade(student.average || 0));
+        cells.push(String(student.rank), overallStatusFor(student));
+        return cells;
+      });
+      filename = `${selectedClass}_Term${selectedTerm}_AllSubjects_Rankings.pdf`;
+    }
+
+    autoTable(doc, {
+      head: [head],
+      body,
+      startY: 22,
+      margin: { left: 8, right: 8, bottom: 10 },
+      styles: {
+        fontSize: 6.5,
+        cellPadding: 1.2,
+        overflow: 'linebreak',
+        valign: 'middle',
+      },
+      headStyles: {
+        fillColor: [15, 107, 122],
+        textColor: 255,
+        fontStyle: 'bold',
+        fontSize: 6.5,
+      },
+      alternateRowStyles: { fillColor: [244, 250, 251] },
+      theme: 'grid',
+      didDrawPage: (data) => {
+        const page = doc.internal.getNumberOfPages();
+        doc.setFontSize(7);
+        doc.text(
+          `Page ${page}`,
+          doc.internal.pageSize.getWidth() - 18,
+          doc.internal.pageSize.getHeight() - 5
+        );
+      },
     });
+    doc.save(filename);
   };
 
   const printMarkList = () => window.print();
@@ -543,9 +670,7 @@ const MarkListView = ({
     ? allTermRows.filter((r) => r.status === 'Pass').length
     : viewMode === 'subject'
       ? passCount
-      : rankingData?.rankings?.filter((r) => (
-          kgOnly ? overallStatusFor(r) === 'Pass' : r.overallStatus === 'Pass'
-        )).length || 0;
+      : rankingData?.rankings?.filter((r) => overallStatusFor(r) === 'Pass').length || 0;
   const exportDisabled = isAllTerms
     ? allTermRows.length === 0
     : (viewMode === 'subject' && sortedStudents.length === 0) ||
@@ -742,7 +867,7 @@ const MarkListView = ({
               <table className={styles.markTable}>
                 <thead>
                   <tr>
-                    <th className={styles.stickyCol} rowSpan={2}>Final Rank</th>
+                    <th className={styles.stickyCol} rowSpan={2}>No.</th>
                     <th className={styles.stickyCol2} rowSpan={2}>Student</th>
                     {(allTermsSummary?.terms || []).map(term => (
                       <th
@@ -777,19 +902,13 @@ const MarkListView = ({
                       if (!searchQuery) return true;
                       return row.studentName?.toLowerCase().includes(searchQuery.toLowerCase());
                     })
-                    .map((row) => (
+                    .map((row, index) => (
                       <tr
                         key={row.studentName}
                         className={row.status === 'Pass' ? styles.passed : styles.failed}
                       >
                         <td className={`${styles.rank} ${styles.stickyCol}`}>
-                          {row.finalRank <= 3 ? (
-                            <span className={`${styles.medal} ${styles[`medal${row.finalRank}`]}`}>
-                              {row.finalRank}
-                            </span>
-                          ) : (
-                            row.finalRank
-                          )}
+                          {index + 1}
                         </td>
                         <td className={`${styles.studentName} ${styles.stickyCol2}`}>
                           {row.studentName}
@@ -853,9 +972,7 @@ const MarkListView = ({
               <table className={styles.markTable}>
                 <thead>
                   <tr>
-                    <th className={styles.stickyCol}>
-                      {kgOnly ? rankDisplayLabel(positionMode) : t('academic.markLists.rank', 'Rank')}
-                    </th>
+                    <th className={styles.stickyCol}>No.</th>
                     <th className={styles.stickyCol2}>{t('academic.markLists.student', 'Student')}</th>
                     {allSubjects.map((subject) => (
                       <th key={subject} className={styles.subjectHeader}>
@@ -865,6 +982,7 @@ const MarkListView = ({
                     <th className={styles.totalCol}>{t('academic.markLists.total', 'Total')}</th>
                     <th className={styles.avgCol}>{t('academic.markLists.average', 'Average')}</th>
                     {showGradeColumn && <th>{t('academic.markLists.grade', 'Grade')}</th>}
+                    <th>{t('academic.markLists.rank', 'Rank')}</th>
                     <th>{t('academic.markLists.status', 'Status')}</th>
                   </tr>
                 </thead>
@@ -874,7 +992,7 @@ const MarkListView = ({
                         if (!searchQuery) return true;
                         return student.studentName?.toLowerCase().includes(searchQuery.toLowerCase());
                       })
-                      .map((student) => {
+                      .map((student, index) => {
                         const grade = calculateGrade(student.average || 0);
                         const overallStatus = overallStatusFor(student);
                         return (
@@ -883,17 +1001,7 @@ const MarkListView = ({
                             className={overallStatus === 'Pass' ? styles.passed : styles.failed}
                           >
                             <td className={`${styles.rank} ${styles.stickyCol}`}>
-                              {positionMode === 'rank' ? (
-                                student.rank <= 3 ? (
-                                  <span className={`${styles.medal} ${styles[`medal${student.rank}`]}`}>
-                                    {student.rank}
-                                  </span>
-                                ) : (
-                                  student.rank
-                                )
-                              ) : (
-                                positionText(student.rank, grade)
-                              )}
+                              {index + 1}
                             </td>
                             <td className={`${styles.studentName} ${styles.stickyCol2}`}>
                               {student.studentName}
@@ -945,6 +1053,7 @@ const MarkListView = ({
                                 </span>
                               </td>
                             )}
+                            <td className={styles.rankCell}>{student.rank}</td>
                             <td>
                               <span
                                 className={`${styles.status} ${
@@ -972,7 +1081,7 @@ const MarkListView = ({
           <table className={styles.markTable}>
             <thead>
               <tr>
-                <th>{kgOnly ? rankDisplayLabel(positionMode) : t('academic.markLists.rank', 'Rank')}</th>
+                <th>No.</th>
                 <th>{t('academic.markLists.student', 'Student')}</th>
                 {markComponents.map((comp) => (
                   <th key={comp.name}>
@@ -981,29 +1090,20 @@ const MarkListView = ({
                 ))}
                 <th>{t('academic.markLists.total', 'Total')}</th>
                 {showGradeColumn && <th>{t('academic.markLists.grade', 'Grade')}</th>}
+                <th>{t('academic.markLists.rank', 'Rank')}</th>
                 <th>{t('academic.markLists.status', 'Status')}</th>
               </tr>
             </thead>
             <tbody>
                 {sortedStudents.map((student, index) => {
                   const grade = calculateGrade(student.total || 0);
-                  const rowStatus = kgOnly ? statusForTotal(student.total || 0) : student.pass_status;
+                  const rowStatus = statusForTotal(student.total || 0);
                   return (
                     <tr
                       key={student.id || student.student_name}
                       className={rowStatus === 'Pass' ? styles.passed : styles.failed}
                     >
-                      <td className={styles.rank}>
-                        {positionMode === 'rank' ? (
-                          index < 3 ? (
-                            <span className={`${styles.medal} ${styles[`medal${index + 1}`]}`}>{index + 1}</span>
-                          ) : (
-                            index + 1
-                          )
-                        ) : (
-                          positionText(index + 1, grade)
-                        )}
-                      </td>
+                      <td className={styles.rank}>{index + 1}</td>
                       <td className={styles.studentName}>{student.student_name}</td>
                       {markComponents.map((comp) => {
                         const key = comp.name.toLowerCase().replace(/\s+/g, '_');
@@ -1024,6 +1124,7 @@ const MarkListView = ({
                           </span>
                         </td>
                       )}
+                      <td>{index + 1}</td>
                       <td>
                         <span
                           className={`${styles.status} ${styles[rowStatus?.toLowerCase() || 'fail']}`}
