@@ -698,13 +698,15 @@ class _LoginCardState extends State<_LoginCard> {
                   const SizedBox(height: 20),
                 ],
 
-                // Branch Code — select from the branch list
-                _BranchField(
-                  controller: widget.branchCtrl,
-                  onChanged: widget.onBranchChanged,
-                  error: widget.branchError,
-                ),
-                const SizedBox(height: 16),
+                // Noble is a single-branch school: no branch selector.
+                if (!kNoble) ...[
+                  _BranchField(
+                    controller: widget.branchCtrl,
+                    onChanged: widget.onBranchChanged,
+                    error: widget.branchError,
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
                 // Username field
                 _ModernField(

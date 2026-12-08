@@ -1,9 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
 const db = require('../config/db');
-const { getEndpointPath, API_ENDPOINTS } = require('../config/api.config');
 
 /**
  * GET /api/guardian-payments/:guardianUsername
@@ -30,36 +27,39 @@ const guardianPaymentsHandler = async (req, res) => {
     // Find all wards for this guardian
     for (const className of classes) {
       try {
-        // Check if is_active column exists
+        // Check which optional columns exist on this class table.
         const columnsCheck = await db.query(`
-          SELECT column_name 
-          FROM information_schema.columns 
-          WHERE table_schema = 'classes_schema' 
-            AND table_name = $1 
-            AND column_name = 'is_active'
+          SELECT column_name
+          FROM information_schema.columns
+          WHERE table_schema = 'classes_schema'
+            AND table_name = $1
+            AND column_name IN ('is_active', 'is_free')
         `, [className]);
-        
-        const hasIsActive = columnsCheck.rows.length > 0;
-        
+        const available = new Set(columnsCheck.rows.map((r) => r.column_name));
+        const hasIsActive = available.has('is_active');
+        const isFreeExpr = available.has('is_free') ? 'is_free' : 'FALSE AS is_free';
+
         // Build query with conditional is_active filter
-        const whereClause = hasIsActive 
+        const whereClause = hasIsActive
           ? `WHERE guardian_username = $1 AND (is_active = TRUE OR is_active IS NULL)`
           : `WHERE guardian_username = $1`;
-        
+
         const result = await db.query(`
-          SELECT 
+          SELECT
             id,
             student_name,
             school_id,
             class_id,
-            class
+            class,
+            ${isFreeExpr}
           FROM classes_schema."${className}"
           ${whereClause}
         `, [guardianUsername]);
-        
+
         wards.push(...result.rows.map(row => ({
           ...row,
-          class: row.class || className
+          class: row.class || className,
+          is_free: row.is_free === true,
         })));
       } catch (err) {
         console.warn(`Error fetching from ${className}:`, err.message);
@@ -90,24 +90,54 @@ const guardianPaymentsHandler = async (req, res) => {
       
       console.log(`Processing ward: ${ward.student_name}, studentId: ${studentId}`);
       
-      // Get all invoices for this student
-      const invoices = await prisma.invoice.findMany({
-        where: {
-          studentId: studentId
-        },
-        include: {
-          items: true,
-          paymentAllocations: {
-            include: {
-              payment: true
-            }
-          }
-        },
-        orderBy: {
-          issueDate: 'desc'
-        }
-      });
-      
+      // Branch-aware SQL. Prisma used the process-wide DATABASE_URL, so IQRA
+      // branches 2-5 always read branch 1 (or another database) and showed
+      // "No payment records" even when paid invoices existed.
+      const invoices = (await db.query(
+        `SELECT * FROM school_comms."Invoice"
+          WHERE "studentId" = $1
+          ORDER BY "issueDate" DESC`,
+        [studentId]
+      )).rows;
+
+      const invoiceIds = invoices.map((i) => i.id);
+      let items = [];
+      let allocations = [];
+      if (invoiceIds.length > 0) {
+        items = (await db.query(
+          `SELECT * FROM school_comms."InvoiceItem" WHERE "invoiceId" = ANY($1::uuid[])`,
+          [invoiceIds]
+        )).rows;
+        allocations = (await db.query(
+          `SELECT pa.*, p."paymentDate", p."paymentMethod", p."receiptNumber" AS "paymentReceiptNumber"
+             FROM school_comms."PaymentAllocation" pa
+             JOIN school_comms."Payment" p ON p.id = pa."paymentId"
+            WHERE pa."invoiceId" = ANY($1::uuid[])`,
+          [invoiceIds]
+        )).rows;
+      }
+      const itemsByInvoice = new Map();
+      for (const item of items) {
+        if (!itemsByInvoice.has(item.invoiceId)) itemsByInvoice.set(item.invoiceId, []);
+        itemsByInvoice.get(item.invoiceId).push(item);
+      }
+      const allocationsByInvoice = new Map();
+      for (const alloc of allocations) {
+        if (!allocationsByInvoice.has(alloc.invoiceId)) allocationsByInvoice.set(alloc.invoiceId, []);
+        allocationsByInvoice.get(alloc.invoiceId).push(alloc);
+      }
+      for (const invoice of invoices) {
+        invoice.items = itemsByInvoice.get(invoice.id) || [];
+        invoice.paymentAllocations = (allocationsByInvoice.get(invoice.id) || []).map((a) => ({
+          ...a,
+          payment: {
+            paymentDate: a.paymentDate,
+            paymentMethod: a.paymentMethod,
+            receiptNumber: a.paymentReceiptNumber,
+          },
+        }));
+      }
+
       console.log(`Found ${invoices.length} invoices for ${ward.student_name}`);
       
       // Get current Ethiopian month to filter unlocked invoices
@@ -176,7 +206,9 @@ const guardianPaymentsHandler = async (req, res) => {
           studentName: ward.student_name,
           schoolId: ward.school_id,
           classId: ward.class_id,
-          class: ward.class
+          class: ward.class,
+          isFree: ward.is_free === true,
+          is_free: ward.is_free === true
         },
         monthlyPayments,
         hasInvoices: invoices.length > 0,
@@ -202,7 +234,9 @@ const guardianPaymentsHandler = async (req, res) => {
           studentName: w.student_name,
           schoolId: w.school_id,
           classId: w.class_id,
-          class: w.class
+          class: w.class,
+          isFree: w.is_free === true,
+          is_free: w.is_free === true
         })),
         payments: paymentData,
         unpaidCount: totalUnpaidCount,

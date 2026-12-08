@@ -100,18 +100,18 @@ class _PaymentsTabState extends State<PaymentsTab> {
 
             if (_loading)
               const SkeletonCard(height: 100)
-            else if (summary != null && summary.totalInvoices > 0)
-              // FIX 4: ONE summary card — all payment data in one place
-              _SummaryCard(
-                monthsPaid: summary.paidInvoices,
-                monthsUnpaid: summary.unpaidInvoices,
-                totalPaid: summary.totalPaid,
-                totalUnpaid: summary.totalBalance,
-                monthlyFee: _monthlyFeeOf(allPayments),
-              )
-            else if (summary != null)
-              // 3.4: no invoices at all — likely fee-exempt (free) ward
-              _FreeBanner(),
+            else ...[
+              if (wardPayment?.ward.isFree == true) _FreeBanner(),
+              if (summary != null && summary.totalInvoices > 0)
+                // FIX 4: ONE summary card — all payment data in one place
+                _SummaryCard(
+                  monthsPaid: summary.paidInvoices,
+                  monthsUnpaid: summary.unpaidInvoices,
+                  totalPaid: summary.totalPaid,
+                  totalUnpaid: summary.totalBalance,
+                  monthlyFee: _monthlyFeeOf(allPayments),
+                ),
+            ],
 
             // 3.2: toggle between "due months" and "all months"
             if (!_loading && allPayments.isNotEmpty)
@@ -141,7 +141,10 @@ class _PaymentsTabState extends State<PaymentsTab> {
                 ),
               ),
 
-            if (!_loading && allPayments.isEmpty && (summary == null || summary.totalInvoices == 0))
+            if (!_loading &&
+                wardPayment?.ward.isFree != true &&
+                allPayments.isEmpty &&
+                (summary == null || summary.totalInvoices == 0))
               EmptyState(
                   icon: Icons.account_balance_wallet_outlined,
                   message: AppLocalizations.tr(context, 'no_payments'))
@@ -288,7 +291,7 @@ class _FreeBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr(context, 'fee_exempt'),
+                  tr(context, 'student_is_free'),
                   style: TextStyle(
                     color: isDark ? Colors.lightBlue.shade200 : const Color(0xFF1D4ED8),
                     fontWeight: FontWeight.w800,
@@ -297,7 +300,7 @@ class _FreeBanner extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'This ward is exempt from monthly fees. Registration fee is paid.',
+                  tr(context, 'student_is_free_detail'),
                   style: TextStyle(
                     color: isDark ? Colors.lightBlue.shade100.withOpacity(0.7) : const Color(0xFF3B82F6).withOpacity(0.8),
                     fontWeight: FontWeight.w600,

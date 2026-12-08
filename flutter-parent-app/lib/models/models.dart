@@ -61,6 +61,7 @@ class Ward {
   final String? imageUrl;
   final String? gender;
   final String? age;
+  final bool isFree;
 
   Ward({
     required this.schoolId,
@@ -71,6 +72,7 @@ class Ward {
     this.imageUrl,
     this.gender,
     this.age,
+    this.isFree = false,
   });
 
   factory Ward.fromJson(Map<String, dynamic> j) => Ward(
@@ -82,6 +84,7 @@ class Ward {
         imageUrl: j['image_student']?.toString(),
         gender: j['gender']?.toString(),
         age: j['age']?.toString(),
+        isFree: j['is_free'] == true || j['isFree'] == true,
       );
 }
 

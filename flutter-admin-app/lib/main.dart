@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -120,7 +121,8 @@ class _InactivityGuardState extends State<InactivityGuard> with WidgetsBindingOb
       _pausedAt = null;
       final timeout = _timeout;
       final idleFrom = paused ?? _lastActivity;
-      if (timeout != null && DateTime.now().difference(idleFrom) >= timeout) {
+      if (_tokenExpired() ||
+          (timeout != null && DateTime.now().difference(idleFrom) >= timeout)) {
         _logout();
       } else {
         _touch();
@@ -128,8 +130,33 @@ class _InactivityGuardState extends State<InactivityGuard> with WidgetsBindingOb
     }
   }
 
+  /// The backend JWT can expire before the inactivity timer. When that
+  /// happens the app kept showing empty screens instead of the login page.
+  bool _tokenExpired() {
+    final token = StorageService.token;
+    if (token == null || token.isEmpty) return false;
+    try {
+      final parts = token.split('.');
+      if (parts.length < 2) return false;
+      var payload = parts[1].replaceAll('-', '+').replaceAll('_', '/');
+      while (payload.length % 4 != 0) {
+        payload += '=';
+      }
+      final decoded = jsonDecode(utf8.decode(base64Url.decode(payload)));
+      if (decoded is Map && decoded['exp'] is num) {
+        final expMs = (decoded['exp'] as num).toInt() * 1000;
+        return DateTime.now().millisecondsSinceEpoch >= expMs;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   void _check() {
     if (_loggingOut) return;
+    if (_tokenExpired()) {
+      _logout();
+      return;
+    }
     final timeout = _timeout;
     if (timeout != null && DateTime.now().difference(_lastActivity) >= timeout) {
       _logout();

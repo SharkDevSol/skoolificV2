@@ -116,6 +116,8 @@ class AppLocalizations {
       'total_paid_value_only': 'Total Paid Value Only',
       'purpose_of_payment': 'Purpose of Payment',
       'fee_exempt': 'Fee exempt',
+      'student_is_free': 'This student is free',
+      'student_is_free_detail': 'No monthly fee is required for this student.',
       'monthly_fee': 'Monthly Fee',
       'months_paid': 'Months Paid',
       'months_unpaid': 'Months Unpaid',
