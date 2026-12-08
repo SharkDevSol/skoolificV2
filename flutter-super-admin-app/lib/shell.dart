@@ -70,6 +70,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   DateTime _lastActivity = DateTime.now();
   DateTime? _pausedAt;
   Timer? _idleTimer;
+  Timer? _autoRefreshTimer;
 
   bool get _hideFinance => (Api.username ?? '').toLowerCase() == 'abdi';
 
@@ -106,6 +107,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     _startIdleTimer();
+    _startAutoRefresh();
     _loadBranches();
   }
 
@@ -114,6 +116,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _idleTimer?.cancel();
+    _autoRefreshTimer?.cancel();
     super.dispose();
   }
 
@@ -147,6 +150,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         _idleTimer?.cancel();
         widget.onLogout();
       }
+    });
+  }
+
+  /// Silently refreshes the visible tab without changing tabs or rebuilding
+  /// the shell, so the scroll position stays where the user left it.
+  void _startAutoRefresh() {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 90), (_) {
+      if (!mounted) return;
+      _handles[_activeKey]?.refresh?.call();
     });
   }
 
