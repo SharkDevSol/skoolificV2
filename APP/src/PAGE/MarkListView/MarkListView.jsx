@@ -16,7 +16,7 @@ import {
   Users,
   XCircle
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import * as XLSX from 'xlsx-js-style';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import styles from './MarkListView.module.css';
@@ -317,8 +317,8 @@ const MarkListView = ({
   ), [kgOnly, gradeBands]);
 
   const positionMode = kgOnly ? (rankDisplayOverride || 'rank') : 'rank';
-  // KG mark lists have no grade column; G1-G10 keep the grade column.
-  const showGradeColumn = !kgOnly;
+  // Grade is shown on KG mark lists only. G1-G10 use Rank instead.
+  const showGradeColumn = kgOnly;
 
   const calculateGrade = (marks) => {
     if (kgOnly) return gradeForMark(marks, effectiveBands);
@@ -446,6 +446,38 @@ const MarkListView = ({
 
   const downloadWorkbook = (rows, sheetName, filename) => {
     const worksheet = XLSX.utils.json_to_sheet(rows);
+    const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
+    const thin = { style: 'thin', color: { rgb: '8A8A8A' } };
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const address = XLSX.utils.encode_cell({ r, c });
+        const cell = worksheet[address];
+        if (!cell) continue;
+        cell.s = {
+          border: { top: thin, bottom: thin, left: thin, right: thin },
+          alignment: {
+            vertical: 'center',
+            horizontal: r === 0 ? 'center' : c <= 1 ? 'left' : 'center',
+            wrapText: true,
+          },
+          font: {
+            name: 'Arial',
+            size: r === 0 ? 10 : 9.5,
+            bold: r === 0,
+            color: { rgb: r === 0 ? 'FFFFFF' : '1F2937' },
+          },
+          fill: r === 0
+            ? { patternType: 'solid', fgColor: { rgb: '0E6B7A' } }
+            : (r % 2 === 0
+              ? { patternType: 'solid', fgColor: { rgb: 'F4FAFB' } }
+              : { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } }),
+        };
+      }
+    }
+    worksheet['!cols'] = Object.keys(rows[0] || {}).map((key) => ({
+      wch: Math.min(30, Math.max(10, key.length + 2)),
+    }));
+    worksheet['!autofilter'] = { ref: worksheet['!ref'] };
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
     const output = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });

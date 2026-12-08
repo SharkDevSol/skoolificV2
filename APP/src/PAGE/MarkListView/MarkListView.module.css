@@ -852,3 +852,16 @@
     display: none !important;
   }
 }
+
+/* The global print rule hides every class containing "header"; that also
+   hides the subject column headers. Restore them explicitly. */
+@media print {
+  .tableContainer .subjectHeader,
+  .tableContainer th {
+    display: table-cell !important;
+    visibility: visible !important;
+    color: #000 !important;
+    background: #fff !important;
+    border: 0.5px solid #999 !important;
+  }
+}
