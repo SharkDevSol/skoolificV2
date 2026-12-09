@@ -211,7 +211,7 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
     const weekTotals = new Map();
 
     const getStudent = (schoolId, name, classId) => {
-      const key = String(schoolId || name);
+      const key = String(schoolId || name).trim();
       if (!students.has(key)) {
         students.set(key, {
           schoolId: String(schoolId || ''),
