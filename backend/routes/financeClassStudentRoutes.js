@@ -1,4 +1,5 @@
 const express = require('express');
+const { getAccessScope, filterClasses } = require('../services/accessScope');
 const router = express.Router();
 const pool = require('../config/db');
 const { getEndpointPath, API_ENDPOINTS } = require('../config/api.config');
@@ -19,7 +20,10 @@ router.get('/classes', authenticateWithBranch, requirePermission(FINANCE_PERMISS
     `);
     
     if (result.rows.length > 0 && result.rows[0].class_names) {
-      const classes = result.rows[0].class_names.map(className => ({
+      req.branchPool = db;
+      const scope = await getAccessScope(req);
+      const allowedNames = filterClasses(scope, result.rows[0].class_names);
+      const classes = allowedNames.map(className => ({
         name: className,
         value: className
       }));

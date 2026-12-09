@@ -1,4 +1,5 @@
 // routes/scheduleRoutes.js - UPDATED WITH AUTOMATIC CONFLICT RESOLUTION
+const { getAccessScope, filterClasses } = require('../services/accessScope');
 const express = require('express');
 const pool = require('../config/db');
 const { getEndpointPath, API_ENDPOINTS } = require('../config/api.config');
@@ -2293,7 +2294,9 @@ router.post('/generate-complete-schedule', async (req, res) => {
       WHERE subject_class IS NOT NULL
       ORDER BY class_name
     `);
-    const classes = classesResult.rows.map(r => r.class_name).filter(c => c);
+    req.branchPool = client;
+    const scope = await getAccessScope(req);
+    const classes = filterClasses(scope, classesResult.rows.map(r => r.class_name).filter(c => c));
     console.log(`📚 Found ${classes.length} classes: ${classes.join(', ')}`);
     
     // Get all teachers
@@ -2680,7 +2683,9 @@ router.post('/auto-rebalance-shifts', async (req, res) => {
       FROM schedule_schema.class_subject_configs 
       WHERE subject_class IS NOT NULL
     `);
-    const classes = classesResult.rows.map(r => r.class_name).filter(c => c);
+    req.branchPool = client;
+    const scope2 = await getAccessScope(req);
+    const classes = filterClasses(scope2, classesResult.rows.map(r => r.class_name).filter(c => c));
     
     // Calculate totals
     const periodsPerShiftPerWeek = periodsPerDay * schoolDays.length;

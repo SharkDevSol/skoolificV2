@@ -14,6 +14,8 @@ class AddAccountScreen extends StatefulWidget {
 class _AddAccountScreenState extends State<AddAccountScreen> {
   static const _permissions = {
     'dashboard': 'Dashboard',
+    'smart_reports': 'Smart Reports',
+    'register_staff': 'Register Staff',
     'students': 'Students',
     'guardians': 'Guardians',
     'mark_list': 'Marks & mark list report',

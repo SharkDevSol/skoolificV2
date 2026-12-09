@@ -31,7 +31,7 @@ class MoreTab extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         _section(context, 'Daily work'),
-        if (can('attendance') || can('mark_list') || all)
+        if (all || can('smart_reports') || can('attendance') || can('mark_list'))
           _tile(context, Icons.insights, 'Smart Reports', 'Attendance trends, mark-list performance and homework scores', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const SmartReportsScreen()));
           }),
@@ -61,7 +61,7 @@ class MoreTab extends StatelessWidget {
           }),
         const SizedBox(height: 18),
         _section(context, 'People'),
-        if (can('staff'))
+        if (all || can('register_staff'))
           _tile(context, Icons.person_add_alt_1, 'Register Staff', 'Add staff by type and form with generated login', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterStaffScreen()));
           }),
@@ -87,7 +87,8 @@ class MoreTab extends StatelessWidget {
           _tile(context, Icons.menu_book_outlined, 'Subject Setup', 'Add subjects and map them to classes', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const SubjectSetupScreen()));
           }),
-        _tile(context, Icons.settings, tr(context, 'admin_settings'), 'Password, username, language, dark mode', () {
+        if (all || can('settings'))
+          _tile(context, Icons.settings, tr(context, 'admin_settings'), 'Password, username, language, dark mode', () {
           Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminSettingsScreen()));
         }),
         if (all)

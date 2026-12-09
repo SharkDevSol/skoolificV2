@@ -258,6 +258,25 @@ class Api {
     }
   }
 
+  /// Branch-aware cache-first variant used by the Smart Reports tab so it can
+  /// paint the last report immediately instead of showing zeros first.
+  static Future<ApiResult> getBranchJsonCached(
+    String path,
+    String branch, {
+    Map<String, String>? params,
+    void Function(dynamic data)? onCached,
+    Duration timeout = const Duration(seconds: 45),
+  }) async {
+    final cacheKey = 'branch:${branch.toUpperCase()}|${_cacheKey(path, params)}';
+    final cached = _cache[cacheKey];
+    if (cached != null && onCached != null) onCached(cached);
+    final res = await getBranchJson(path, branch, params: params, timeout: timeout);
+    if (res.status >= 200 && res.status < 300 && res.body != null) {
+      _putCache(cacheKey, res.body);
+    }
+    return res;
+  }
+
   static Future<ApiResult> getJson(
     String path, {
     Map<String, String>? params,
