@@ -139,7 +139,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       final password = '${accessRec?['password_plain'] ?? cred?['password_plain'] ?? picked?['password_plain'] ?? picked?['password'] ?? ''}';
       return AlertDialog(
         title: Text(access == null ? 'Grant Staff Access' : 'Edit Staff Access'),
-        content: SizedBox(width: 560, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        content: SizedBox(width: MediaQuery.of(ctx).size.width > 620 ? 560 : MediaQuery.of(ctx).size.width - 32, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (available.isEmpty)
             const Text('All staff already have access. Choose an existing access below to edit it.', style: TextStyle(color: Colors.grey))
           else

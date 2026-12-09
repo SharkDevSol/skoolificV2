@@ -1,4 +1,5 @@
 const express = require('express');
+const { getAccessScope, filterClasses } = require('../services/accessScope');
 const router = express.Router();
 const pool = require('../config/db');
 const { getEndpointPath, API_ENDPOINTS } = require('../config/api.config');

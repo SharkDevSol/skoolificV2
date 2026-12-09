@@ -1,4 +1,5 @@
 const express = require('express');
+const { getAccessScope, filterClasses } = require('../services/accessScope');
 const pool = require('../config/db');
 const { authenticateWithBranch } = require('../middleware/branchAuth');
 
@@ -294,8 +295,11 @@ router.get('/classes', authenticateWithBranch, async (req, res) => {
     ]);
     const row = cfg.rows[0] || {};
     const classes = kgClassNames(row.class_names, row.class_configs);
+    req.branchPool = q;
+    const scope = await getAccessScope(req);
+    const visibleClasses = filterClasses(scope, classes);
     res.json({
-      classes,
+      classes: visibleClasses,
       term_count: parseInt(settings.rows[0]?.term_count, 10) || 2,
     });
   } catch (e) {

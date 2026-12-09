@@ -53,6 +53,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
   String _month = '2';
   String _week = '1';
   final _day = TextEditingController();
+  final _fromDay = TextEditingController(text: '1');
+  final _toDay = TextEditingController(text: '30');
   int _leader = 0; // absent, present, late, permission
   Timer? _debounce;
   bool _exporting = false;
@@ -80,6 +82,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
     _debounce?.cancel();
     _year.dispose();
     _day.dispose();
+    _fromDay.dispose();
+    _toDay.dispose();
     super.dispose();
   }
 
@@ -94,7 +98,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
       _loading = true;
       _error = null;
     });
-    final mode = _viewMode == 0 ? 'month' : (_viewMode == 1 ? 'week' : 'date');
+    final mode = _viewMode == 0 ? 'month' : (_viewMode == 1 ? 'week' : (_viewMode == 2 ? 'date' : 'range'));
     final params = {
       'branchCode': widget.branch,
       'viewMode': mode,
@@ -102,6 +106,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
       'month': _month,
       if (mode == 'week') 'week': _week,
       if (mode == 'date') 'day': _day.text.trim(),
+      if (mode == 'range') 'fromDay': _fromDay.text.trim(),
+      if (mode == 'range') 'toDay': _toDay.text.trim(),
     };
     final res = await Api.getJsonCached(
       '/super-admin/report/attendance',
@@ -134,9 +140,14 @@ class _AttendanceTabState extends State<AttendanceTab> {
       final m = int.tryParse(_month) ?? 0;
       return 'Week $_week, ${m >= 1 && m <= ethMonths.length ? ethMonths[m - 1] : _month} ${_year.text} E.C.';
     }
+    if (_viewMode == 2) {
+      final m = int.tryParse(_month) ?? 0;
+      return '${_day.text.isEmpty ? '' : 'Day ${_day.text}, '}'
+          '${m >= 1 && m <= ethMonths.length ? ethMonths[m - 1] : _month} ${_year.text} E.C.';
+    }
     final m = int.tryParse(_month) ?? 0;
-    return '${_day.text.isEmpty ? '' : 'Day ${_day.text}, '}'
-        '${m >= 1 && m <= ethMonths.length ? ethMonths[m - 1] : _month} ${_year.text} E.C.';
+    return '${m >= 1 && m <= ethMonths.length ? ethMonths[m - 1] : _month} '
+        '${_fromDay.text}-${_toDay.text}, ${_year.text} E.C.';
   }
 
   Future<void> _exportPdf() async {
@@ -181,7 +192,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
       onRefresh: _load,
       children: [
         Segmented(
-          options: const ['Monthly', 'Weekly', 'Daily'],
+          options: const ['Monthly', 'Weekly', 'Daily', 'Range'],
           value: _viewMode,
           onChanged: (i) {
             setState(() => _viewMode = i);
@@ -265,6 +276,36 @@ class _AttendanceTabState extends State<AttendanceTab> {
                           onChanged: (_) => _queueLoad(),
                           style: TextStyle(fontSize: 13, color: c.text),
                           decoration: const InputDecoration(hintText: '1-30'),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_viewMode == 3) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilterField(
+                        label: 'From day',
+                        child: TextField(
+                          controller: _fromDay,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          onChanged: (_) => _queueLoad(),
+                          style: TextStyle(fontSize: 13, color: c.text),
+                          decoration: const InputDecoration(hintText: '1'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilterField(
+                        label: 'To day',
+                        child: TextField(
+                          controller: _toDay,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          onChanged: (_) => _queueLoad(),
+                          style: TextStyle(fontSize: 13, color: c.text),
+                          decoration: const InputDecoration(hintText: '30'),
                         ),
                       ),
                     ),

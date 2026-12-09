@@ -278,17 +278,24 @@ router.get('/report/students', authenticateToken, authorizeRoles('super_admin'),
 router.get('/report/attendance', authenticateToken, authorizeRoles('super_admin'), async (req, res) => {
   try {
     const branches = await getSelectedBranches(req.query.branchCode);
-    const viewMode = req.query.viewMode || 'month'; // 'month' | 'week' | 'date'
+    const viewMode = req.query.viewMode || 'month'; // 'month' | 'week' | 'date' | 'range'
     const year = req.query.year ? parseInt(req.query.year) : 2019;
     const month = req.query.month ? parseInt(req.query.month) : 2; // Default Tikimt (Month 2)
     const week = req.query.week ? parseInt(req.query.week) : null;
     const day = req.query.day ? parseInt(req.query.day) : null;
     const date = req.query.date ? String(req.query.date).trim() : null;
+    const fromDay = req.query.fromDay ? parseInt(req.query.fromDay) : null;
+    const toDay = req.query.toDay ? parseInt(req.query.toDay) : null;
 
     const filters = [];
     const values = [];
 
-    if (viewMode === 'date') {
+    if (viewMode === 'range') {
+      if (year) { values.push(year); filters.push(`ethiopian_year = $${values.length}`); }
+      if (month) { values.push(month); filters.push(`ethiopian_month = $${values.length}`); }
+      if (fromDay) { values.push(fromDay); filters.push(`ethiopian_day >= $${values.length}`); }
+      if (toDay) { values.push(toDay); filters.push(`ethiopian_day <= $${values.length}`); }
+    } else if (viewMode === 'date') {
       if (date) {
         values.push(date);
         filters.push(`date = $${values.length}`);
@@ -491,7 +498,7 @@ router.get('/report/attendance', authenticateToken, authorizeRoles('super_admin'
 
     res.json({
       success: true,
-      filters: { viewMode, year, month, week, day, date },
+      filters: { viewMode, year, month, week, day, date, fromDay, toDay },
       data: {
         viewMode,
         year,

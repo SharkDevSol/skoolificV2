@@ -1,4 +1,5 @@
 const express = require('express');
+const { getAccessScope, filterClasses } = require('../services/accessScope');
 const pool = require('../config/db');
 const { getEndpointPath, API_ENDPOINTS } = require('../config/api.config');
 const router = express.Router();
@@ -1071,7 +1072,9 @@ router.get('/classes', async (req, res) => {
       WHERE table_schema = 'classes_schema' 
       ORDER BY table_name
     `);
-    res.json(result.rows.map(r => r.class_name));
+    req.branchPool = pool;
+    const scope = await getAccessScope(req);
+    res.json(filterClasses(scope, result.rows.map(r => r.class_name)));
   } catch (error) {
     console.error('Error fetching classes:', error);
     res.status(500).json({ error: 'Failed to fetch classes' });
