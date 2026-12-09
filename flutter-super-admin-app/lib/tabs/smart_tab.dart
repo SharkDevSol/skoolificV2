@@ -235,14 +235,22 @@ class _SmartTabState extends State<SmartTab> {
     if (_attClass == null) return;
     final (from, to) = _range();
     final results = await Future.wait([
-      Api.getBranchJson('/staff-smart/attendance', _branch, params: {
+      Api.getBranchJsonCached('/staff-smart/attendance', _branch, params: {
         'className': _attClass!,
         'from': _ymd(from),
         'to': _ymd(to),
+      }, onCached: (d) {
+        if (mounted && d is Map) {
+          setState(() => _attendance = Map<String, dynamic>.from(d));
+        }
       }),
-      Api.getBranchJson('/staff-smart/attendance-ranking', _branch, params: {
+      Api.getBranchJsonCached('/staff-smart/attendance-ranking', _branch, params: {
         'from': _ymd(from),
         'to': _ymd(to),
+      }, onCached: (d) {
+        if (mounted && d is Map) {
+          setState(() => _ranking = Map<String, dynamic>.from(d));
+        }
       }),
     ]);
     if (!mounted) return;
