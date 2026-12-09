@@ -28,12 +28,13 @@ class EthiopianDate {
     'Pagume',
   ];
 
-  static bool _isGregorianLeap(int year) =>
-      (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+  /// Meskerem 1 is Sep 12 in years where gregYear % 4 == 3 (2023, 2027,
+  /// 2031...), otherwise Sep 11.
+  static bool _newYearIs12(int gregYear) => gregYear % 4 == 3;
 
   static EthiopianDate fromGregorian(DateTime value) {
     final date = DateTime(value.year, value.month, value.day);
-    final newYearDay = _isGregorianLeap(date.year) ? 12 : 11;
+    final newYearDay = _newYearIs12(date.year) ? 12 : 11;
     late int ethYear;
     late DateTime newYear;
 
@@ -46,7 +47,7 @@ class EthiopianDate {
       newYear = DateTime(
         date.year - 1,
         9,
-        _isGregorianLeap(date.year - 1) ? 12 : 11,
+        _newYearIs12(date.year - 1) ? 12 : 11,
       );
     }
 
@@ -59,7 +60,7 @@ class EthiopianDate {
     final newYear = DateTime(
       gregYear,
       9,
-      _isGregorianLeap(gregYear) ? 12 : 11,
+      _newYearIs12(gregYear) ? 12 : 11,
     );
     var offset = 0;
     for (var m = 1; m < month; m++) {
