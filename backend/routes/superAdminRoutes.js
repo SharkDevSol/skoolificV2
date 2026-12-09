@@ -166,11 +166,13 @@ async function getSelectedBranches(branchCode) {
   const allowed = branches.filter(
     (b) => ALLOWED_BRANCHES.includes(String(b.branch_code).toUpperCase())
   );
+  // A school backend such as Noble/Bilal has its own branch code, not IQRA2-5.
+  const usable = allowed.length > 0 ? allowed : branches;
   if (!branchCode || String(branchCode).toUpperCase() === 'ALL') {
-    return allowed;
+    return usable;
   }
   const code = String(branchCode).toUpperCase();
-  return allowed.filter((b) => String(b.branch_code).toUpperCase() === code);
+  return usable.filter((b) => String(b.branch_code).toUpperCase() === code);
 }
 
 async function getPoolSafe(branch) {
@@ -1792,9 +1794,11 @@ router.get('/report/registrations', authenticateToken, authorizeRoles('super_adm
 // ---- BRANCHES list ----
 router.get('/branches', authenticateToken, authorizeRoles('super_admin'), async (req, res) => {
   try {
-    const branches = (await dbManager.getAllBranches()).filter(
+    const allBranches = await dbManager.getAllBranches();
+    const allowed = allBranches.filter(
       (b) => ALLOWED_BRANCHES.includes(String(b.branch_code).toUpperCase())
     );
+    const branches = allowed.length > 0 ? allowed : allBranches;
     res.json({ success: true, branches, total: branches.length });
   } catch (error) {
     console.error('Error fetching branches:', error);
@@ -1808,7 +1812,8 @@ router.get('/branches', authenticateToken, authorizeRoles('super_admin'), async 
 router.get('/branch-admins', authenticateToken, authorizeRoles('super_admin'), async (req, res) => {
   try {
     const branches = await dbManager.getAllBranches();
-    const allowed = branches.filter((b) => ALLOWED_BRANCHES.includes(String(b.branch_code).toUpperCase()));
+    const filtered = branches.filter((b) => ALLOWED_BRANCHES.includes(String(b.branch_code).toUpperCase()));
+    const allowed = filtered.length > 0 ? filtered : branches;
     const data = [];
     for (const b of allowed) {
       const entry = { branchCode: b.branch_code, branchName: b.branch_name || b.branch_code, username: null, name: null };
@@ -1831,9 +1836,6 @@ router.get('/branch-admins', authenticateToken, authorizeRoles('super_admin'), a
 router.put('/branch-admins/:branchCode', authenticateToken, authorizeRoles('super_admin'), async (req, res) => {
   try {
     const code = String(req.params.branchCode || '').toUpperCase();
-    if (!ALLOWED_BRANCHES.includes(code)) {
-      return res.status(400).json({ error: 'Branch not allowed' });
-    }
     const branches = await dbManager.getAllBranches();
     const branch = branches.find((b) => String(b.branch_code).toUpperCase() === code);
     if (!branch) return res.status(404).json({ error: 'Branch not found' });
