@@ -697,11 +697,17 @@ router.post('/attendance/ethiopian', authenticateWithBranch, async (req, res) =>
         status VARCHAR(50) NOT NULL DEFAULT 'PRESENT',
         shift_type VARCHAR(20),
         notes TEXT,
+        source VARCHAR(20) DEFAULT 'MANUAL',
+        created_by VARCHAR(255),
+        updated_by VARCHAR(255),
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW(),
         UNIQUE(staff_id, ethiopian_year, ethiopian_month, ethiopian_day, shift_type)
       )
     `);
+    await pool.query(`ALTER TABLE hr_ethiopian_attendance ADD COLUMN IF NOT EXISTS source VARCHAR(20) DEFAULT 'MANUAL'`);
+    await pool.query(`ALTER TABLE hr_ethiopian_attendance ADD COLUMN IF NOT EXISTS created_by VARCHAR(255)`);
+    await pool.query(`ALTER TABLE hr_ethiopian_attendance ADD COLUMN IF NOT EXISTS updated_by VARCHAR(255)`);
     console.log('✅ Ethiopian attendance table verified');
 
     // Calculate working hours if check_out is provided

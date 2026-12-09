@@ -77,11 +77,18 @@ router.get('/stats', authenticateWithBranch, async (req, res) => {
     const staffCountQuery = await pool.query(`
       SELECT 
         COUNT(*) as total_staff,
-        COUNT(CASE WHEN staff_type = 'Teacher' THEN 1 END) as teachers,
-        COUNT(CASE WHEN staff_type = 'Administrative' THEN 1 END) as administrative,
-        COUNT(CASE WHEN staff_type = 'Supportive' THEN 1 END) as supportive
+        COUNT(CASE WHEN staff_type ILIKE 'Teacher%' THEN 1 END) as teachers,
+        COUNT(CASE WHEN staff_type ILIKE 'Administrative%' THEN 1 END) as administrative,
+        COUNT(CASE WHEN staff_type ILIKE 'Support%' THEN 1 END) as supportive
+      FROM staff_users
+    `).catch(async () => pool.query(`
+      SELECT 
+        COUNT(*) as total_staff,
+        COUNT(CASE WHEN staff_type ILIKE 'Teacher%' THEN 1 END) as teachers,
+        COUNT(CASE WHEN staff_type ILIKE 'Administrative%' THEN 1 END) as administrative,
+        COUNT(CASE WHEN staff_type ILIKE 'Support%' THEN 1 END) as supportive
       FROM staff_schema.staff
-    `);
+    `).catch(() => ({ rows: [{ total_staff: 0, teachers: 0, administrative: 0, supportive: 0 }] })));
     
     stats.staffCount = {
       total: parseInt(staffCountQuery.rows[0]?.total_staff) || 0,

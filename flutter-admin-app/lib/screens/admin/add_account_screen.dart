@@ -17,6 +17,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     'students': 'Students',
     'guardians': 'Guardians',
     'mark_list': 'Marks & mark list report',
+    'subject_teacher': 'Subject & Teacher Assignment',
     'attendance': 'Students Attendance',
     'faults': 'Student Faults',
     'communication': 'Message',

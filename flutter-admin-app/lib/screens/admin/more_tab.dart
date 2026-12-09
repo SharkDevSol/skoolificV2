@@ -79,7 +79,7 @@ class MoreTab extends StatelessWidget {
           _tile(context, Icons.assignment_ind, tr(context, 'class_teacher'), 'Assign teachers to classes', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const ClassTeacherAssignmentScreen()));
           }),
-        if (can('mark_list'))
+        if (all || can('mark_list') || can('subject_teacher'))
           _tile(context, Icons.group_work, tr(context, 'subject_teacher'), 'Assign teachers to subject + class', () {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const SubjectTeacherAssignmentScreen()));
           }),

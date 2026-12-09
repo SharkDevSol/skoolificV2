@@ -1386,11 +1386,11 @@ router.get('/stats', async (req, res) => {
     try {
       const staffBreakdown = await db.query(`
         SELECT 
-          COUNT(CASE WHEN staff_type = 'Teacher' THEN 1 END) as teachers,
-          COUNT(CASE WHEN staff_type = 'Administrative' THEN 1 END) as administrative,
-          COUNT(CASE WHEN staff_type = 'Supportive' THEN 1 END) as supportive
-        FROM staff_schema.staff
-      `);
+          COUNT(CASE WHEN staff_type ILIKE 'Teacher%' THEN 1 END) as teachers,
+          COUNT(CASE WHEN staff_type ILIKE 'Administrative%' THEN 1 END) as administrative,
+          COUNT(CASE WHEN staff_type ILIKE 'Support%' THEN 1 END) as supportive
+        FROM staff_users
+      `).catch(() => ({ rows: [{ teachers: 0, administrative: 0, supportive: 0 }] }));
       
       if (staffBreakdown.rows.length > 0) {
         stats.staffCount.byType = {
