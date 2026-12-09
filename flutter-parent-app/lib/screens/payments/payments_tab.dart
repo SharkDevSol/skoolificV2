@@ -66,11 +66,20 @@ class _PaymentsTabState extends State<PaymentsTab> {
 
   WardPayment? _getWardPayment(Ward? selectedWard) {
     if (_response == null || selectedWard == null) return null;
-    try {
-      return _response!.wardPayments.firstWhere((wp) => wp.ward.studentName == selectedWard.studentName);
-    } catch (_) {
-      return null;
+    // Match by student id first (names can have trailing spaces or different
+    // casing between the login list and the payment endpoint), then fall back
+    // to a normalised name comparison.
+    final selectedId = selectedWard.schoolId.trim();
+    if (selectedId.isNotEmpty) {
+      for (final wp in _response!.wardPayments) {
+        if (wp.ward.schoolId.trim() == selectedId) return wp;
+      }
     }
+    final target = selectedWard.studentName.trim().toLowerCase();
+    for (final wp in _response!.wardPayments) {
+      if (wp.ward.studentName.trim().toLowerCase() == target) return wp;
+    }
+    return null;
   }
 
   @override
