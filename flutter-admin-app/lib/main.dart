@@ -242,7 +242,16 @@ class MyApp extends StatelessWidget {
                 if (app.loading) {
                   return const SplashScreen();
                 }
-                return app.user != null ? const AdminShell() : const LoginScreen();
+                // Rebuild the whole screen tree when the language changes so
+                // every page (including the one currently open) is refreshed
+                // with the new translations instead of staying in the old
+                // language until the app is restarted.
+                return KeyedSubtree(
+                  key: ValueKey('app-lang-${loc.languageCode}'),
+                  child: app.user != null
+                      ? const AdminShell()
+                      : const LoginScreen(),
+                );
               },
             ),
           );

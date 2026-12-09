@@ -239,7 +239,7 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           const SizedBox(height: 14),
                           Text(
-                            'IQRA Schools · Super Admin',
+                            kNoble ? 'Noble Academy · Super Admin' : 'IQRA Schools · Super Admin',
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 10.5, color: c.muted.withValues(alpha: 0.8)),
                           ),

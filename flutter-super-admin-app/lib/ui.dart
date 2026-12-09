@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'brand.dart';
 import 'theme.dart';
 
 // ---------------- formatting ----------------
@@ -38,10 +39,17 @@ String score(dynamic v) {
   return v.toString();
 }
 
-const allowedBranchCodes = ['IQRA2', 'IQRA3', 'IQRA4', 'IQRA5'];
+/// Branch codes belonging to this build's school. The Noble build must accept
+/// NOBLE (the old hard-coded IQRA2–IQRA5 list filtered it out and the app fell
+/// back to IQRA branding/data).
+const allowedBranchCodes = ['IQRA1', 'IQRA2', 'IQRA3', 'IQRA4', 'IQRA5'];
 
-bool isAllowedBranch(dynamic code) =>
-    allowedBranchCodes.contains(code.toString().toUpperCase());
+bool isAllowedBranch(dynamic code) {
+  final value = code.toString().trim().toUpperCase();
+  if (value.isEmpty) return false;
+  if (kNoble) return value == 'NOBLE' || value.startsWith('NOBLE');
+  return allowedBranchCodes.contains(value) || value == 'MAI';
+}
 
 /// Branch entries from a report payload, filtered to the real branches only.
 List<Map<String, dynamic>> activeBranches(Map<String, dynamic>? data) {

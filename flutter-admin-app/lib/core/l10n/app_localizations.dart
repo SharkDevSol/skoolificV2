@@ -727,9 +727,12 @@ class AppLocalizations {
   };
 
   static String tr(BuildContext context, String key) {
+    // Registering this dependency makes every widget that uses tr() rebuild
+    // when the selected language changes.
+    final contextLocale = Localizations.localeOf(context);
     final langCode = currentLocale.languageCode.isNotEmpty
         ? currentLocale.languageCode
-        : Localizations.localeOf(context).languageCode;
+        : contextLocale.languageCode;
     final dict = _translations[langCode] ?? _translations['en']!;
     return dict[key] ?? _translations['en']![key] ?? key;
   }

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const { convertToEthiopian } = require('../utils/ethiopianCalendar');
 
 /**
  * GET /api/guardian-payments/:guardianUsername
@@ -82,12 +83,18 @@ const guardianPaymentsHandler = async (req, res) => {
     let totalUnpaidCount = 0;
     
     for (const ward of wards) {
-      // Convert school_id and id to UUID format used in invoices
-      // Format: 00000000-0000-0000-00XX-0000000000YY where XX is school_id and YY is id
-      const schoolIdNum = parseInt(ward.school_id);
-      const idNum = parseInt(ward.id);
+      // Convert school_id and class_id to the UUID format used by invoices.
+      //
+      // Invoice rows are generated from the student's *class_id* (the roll
+      // number inside the class), not the classes_schema row id. When a row
+      // was re-imported the two numbers can differ, so using `ward.id` made
+      // paid invoices invisible for those students ("No payment records")
+      // while students whose id happened to equal class_id still worked.
+      const schoolIdNum = parseInt(ward.school_id, 10);
+      const classIdNum = parseInt(ward.class_id, 10);
+      const idNum = Number.isFinite(classIdNum) ? classIdNum : parseInt(ward.id, 10);
       const studentId = `00000000-0000-0000-${String(schoolIdNum).padStart(4, '0')}-${String(idNum).padStart(12, '0')}`;
-      
+
       console.log(`Processing ward: ${ward.student_name}, studentId: ${studentId}`);
       
       // Branch-aware SQL. Prisma used the process-wide DATABASE_URL, so IQRA
@@ -140,28 +147,35 @@ const guardianPaymentsHandler = async (req, res) => {
 
       console.log(`Found ${invoices.length} invoices for ${ward.student_name}`);
       
-      // Get current Ethiopian month to filter unlocked invoices
-      const now = new Date();
-      const ethiopianYear = now.getFullYear() - 7; // Approximate Ethiopian year
-      const gregorianMonth = now.getMonth() + 1;
-      
-      // Approximate Ethiopian month (this is a simple conversion)
-      // For accurate conversion, you'd need a proper Ethiopian calendar library
-      let currentEthiopianMonth;
-      if (gregorianMonth >= 9) {
-        currentEthiopianMonth = gregorianMonth - 8; // Sep=1, Oct=2, etc.
-      } else {
-        currentEthiopianMonth = gregorianMonth + 4; // Jan=5, Feb=6, etc.
+      // Only invoices for months that have already started should be visible.
+      // Use the real Ethiopian calendar (the old Gregorian approximation was
+      // off around Pagume / September and hid valid invoices).
+      let currentEthiopianMonth = 12;
+      try {
+        currentEthiopianMonth = convertToEthiopian(new Date()).month;
+      } catch (_) {
+        const gregorianMonth = new Date().getMonth() + 1;
+        currentEthiopianMonth = gregorianMonth >= 9 ? gregorianMonth - 8 : gregorianMonth + 4;
       }
-      
+
+      const parseMetadata = (raw) => {
+        if (!raw) return {};
+        if (typeof raw === 'string') {
+          try { return JSON.parse(raw); } catch (_) { return {}; }
+        }
+        return raw;
+      };
+
       // Process invoices to get monthly payment details
       const monthlyPayments = invoices
         .filter(invoice => {
-          const monthNumber = invoice.metadata?.monthNumber;
+          const meta = parseMetadata(invoice.metadata);
+          const monthNumber = Number(meta.monthNumber);
           // Only include invoices for unlocked months (current month and earlier)
-          return monthNumber && monthNumber <= currentEthiopianMonth;
+          return Number.isFinite(monthNumber) && monthNumber <= currentEthiopianMonth;
         })
         .map(invoice => {
+        const meta = parseMetadata(invoice.metadata);
         const totalAmount = parseFloat(invoice.netAmount);
         const paidAmount = parseFloat(invoice.paidAmount);
         const balance = totalAmount - paidAmount;
@@ -173,8 +187,8 @@ const guardianPaymentsHandler = async (req, res) => {
           invoiceId: invoice.id,
           invoiceNumber: invoice.invoiceNumber,
           receiptNumber: invoice.receiptNumber,
-          month: invoice.metadata?.month || 'Unknown',
-          monthNumber: invoice.metadata?.monthNumber,
+          month: meta.month || 'Unknown',
+          monthNumber: meta.monthNumber,
           issueDate: invoice.issueDate,
           dueDate: invoice.dueDate,
           totalAmount,

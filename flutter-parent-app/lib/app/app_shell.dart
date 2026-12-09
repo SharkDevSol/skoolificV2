@@ -386,12 +386,10 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
                     // 10.4: gradient floating nav with glow
-                    gradient: LinearGradient(
+                    gradient: const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: isDark
-                          ? [const Color(0xFF3A1613), const Color(0xFF1E0D0B)]
-                          : [AppColors.primary, AppColors.primaryDark],
+                      colors: [AppColors.primary, AppColors.primaryDark],
                     ),
                     borderRadius: BorderRadius.circular(50),
                     boxShadow: [

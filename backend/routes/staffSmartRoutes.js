@@ -112,6 +112,81 @@ async function classAttendanceTotals(db, className, from, to, schoolDayNames) {
   };
 }
 
+/**
+ * Return the live roster for a class from classes_schema. The smart report
+ * must show the students who are actually in the class even when nobody has
+ * marked attendance in the selected period yet (for example the current
+ * week). Without this the report showed "0 students" for a 45-student class.
+ */
+async function loadClassRoster(db, className) {
+  try {
+    const table = await db.query(
+      `SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'classes_schema' AND LOWER(table_name) = LOWER($1)
+        LIMIT 1`,
+      [className]
+    );
+    if (!table.rows.length) return [];
+    const actual = String(table.rows[0].table_name);
+    if (!/^[A-Za-z0-9_]+$/.test(actual)) return [];
+
+    const activeCol = await db.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'classes_schema' AND table_name = $1 AND column_name = 'is_active'`,
+      [actual]
+    );
+    const activeFilter = activeCol.rows.length
+      ? 'AND (cs.is_active = TRUE OR cs.is_active IS NULL)'
+      : '';
+
+    const rows = await db.query(`
+      SELECT DISTINCT ON (TRIM(cs.school_id::text))
+             TRIM(cs.school_id::text) AS school_id,
+             COALESCE(TRIM(cs.class_id::text), TRIM(cs.school_id::text)) AS class_id,
+             TRIM(cs.student_name) AS student_name
+        FROM classes_schema."${actual}" cs
+       WHERE cs.school_id IS NOT NULL
+         AND cs.student_name IS NOT NULL
+         AND TRIM(cs.student_name) <> ''
+         ${activeFilter}
+       ORDER BY TRIM(cs.school_id::text), cs.id DESC
+    `);
+    return rows.rows;
+  } catch (error) {
+    console.warn(`Smart report roster unavailable for ${className}:`, error.message);
+    return [];
+  }
+}
+
+async function getClassTeacher(db, className) {
+  const where = `LOWER(TRIM(assigned_class)) = LOWER(TRIM($1))
+                 AND (is_active = TRUE OR is_active IS NULL)`;
+  try {
+    const result = await db.query(
+      `SELECT teacher_name, global_staff_id
+         FROM school_schema_points.class_teachers
+        WHERE ${where}
+        ORDER BY updated_at DESC NULLS LAST, id DESC
+        LIMIT 1`,
+      [className]
+    );
+    return result.rows[0] || null;
+  } catch (_) {
+    try {
+      const result = await db.query(
+        `SELECT teacher_name, global_staff_id
+           FROM school_schema_points.class_teachers
+          WHERE ${where}
+          LIMIT 1`,
+        [className]
+      );
+      return result.rows[0] || null;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 /* --------------------------------------------------------------- attendance */
 
 router.get('/attendance', authenticateWithBranch, async (req, res) => {
@@ -189,6 +264,29 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
       }
     }
 
+    // Merge the live class roster so every student appears in the report even
+    // if the selected week/month has no attendance marks yet.
+    const roster = await loadClassRoster(db, className);
+    if (roster.length > 0) {
+      const rosterIds = new Set(roster.map(r => String(r.school_id || r.student_name)));
+      // Drop stale attendance-only rows for students no longer in the class.
+      for (const key of [...students.keys()]) {
+        if (!rosterIds.has(key)) students.delete(key);
+      }
+      for (const row of roster) {
+        const key = String(row.school_id || row.student_name);
+        const existing = students.get(key);
+        if (existing) {
+          existing.name = row.student_name || existing.name;
+          existing.classId = row.class_id || existing.classId;
+          existing.schoolId = row.school_id || existing.schoolId;
+        } else {
+          const created = getStudent(row.school_id, row.student_name, row.class_id);
+          created.unmarked = true;
+        }
+      }
+    }
+
     // School-day denominator: a student is measured against the school days
     // in the selected period, not only the days where somebody happened to
     // mark attendance. This makes "1 absent of 5 school days" equal 20%.
@@ -212,6 +310,7 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
       if (s.longestLate >= 3) s.flags.push(`${s.longestLate} consecutive late days`);
       if (s.longestPermission >= 3) s.flags.push(`${s.longestPermission} consecutive permissions`);
       s.totalMarked = s.present + s.absent + s.late + s.permission;
+      s.unmarked = s.totalMarked === 0;
       s.attendanceRate = schoolDayCount
         ? Math.min(100, (s.present / schoolDayCount) * 100)
         : 0;
@@ -231,12 +330,20 @@ router.get('/attendance', authenticateWithBranch, async (req, res) => {
       : 0;
     const days = [...dayTotals.values()].sort((a, b) => a.date.localeCompare(b.date));
     const weeks = [...weekTotals.values()].sort((a, b) => a.start.localeCompare(b.start));
+    const classTeacher = await getClassTeacher(db, className);
 
     res.json({
       className,
+      classTeacher,
       from: ymd(from),
       to: ymd(to),
-      totals: { ...totals, students: studentList.length, schoolDays: schoolDayCount, markedDays: days.length },
+      totals: {
+        ...totals,
+        students: studentList.length,
+        schoolDays: schoolDayCount,
+        markedDays: days.length,
+        unmarkedStudents: studentList.filter(s => s.unmarked).length,
+      },
       schoolDays,
       days,
       weeks,
@@ -599,12 +706,44 @@ router.get('/marks', authenticateWithBranch, async (req, res) => {
       return res.status(400).json({ error: 'className, subjectName and termNumber are required' });
     }
 
+    // Teacher assigned to each subject + class. Keyed by the exact
+    // "Subject Class G1A" text stored in teachers_subjects.
+    const normalise = (value) =>
+      String(value || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+    const teacherBySubjectClass = new Map();
+    try {
+      const assignments = await db.query(
+        `SELECT teacher_name, subject_class
+           FROM subjects_of_school_schema.teachers_subjects`
+      );
+      for (const row of assignments.rows) {
+        const key = normalise(row.subject_class);
+        if (key && row.teacher_name) {
+          teacherBySubjectClass.set(key, String(row.teacher_name).trim());
+        }
+      }
+    } catch (_) {}
+
     const reports = [];
     for (const target of targets) {
+      const subjectClassKey = normalise(`${target.subjectName} Class ${target.className}`);
+      const teacherName = teacherBySubjectClass.get(subjectClassKey) || null;
       try {
-        reports.push(await markAssignmentReport(db, target.subjectName, target.className, target.termNumber));
+        const report = await markAssignmentReport(db, target.subjectName, target.className, target.termNumber);
+        reports.push({ ...report, teacherName });
       } catch (error) {
-        reports.push({ ...target, exists: false, error: error.message, components: [], students: [], stats: null });
+        reports.push({
+          ...target,
+          teacherName,
+          exists: false,
+          error: error.message,
+          components: [],
+          students: [],
+          stats: null,
+        });
       }
     }
     res.json({ assignments: reports });

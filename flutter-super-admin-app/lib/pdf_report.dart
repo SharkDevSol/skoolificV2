@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
+import 'brand.dart';
 import 'ui.dart';
 
 final _red = PdfColor.fromInt(0xFF8B1A1A);
@@ -13,11 +14,13 @@ final _ink = PdfColor.fromInt(0xFF1E293B);
 
 /// Builds the monthly payment PDF and hands it to the Android share sheet.
 Future<void> exportFinancePdf(Map<String, dynamic> f, String branch) async {
-  final doc = pw.Document(title: 'IQRA Monthly Payment Report');
+  final doc = pw.Document(title: '$appBrand Monthly Payment Report');
   final now = DateTime.now();
   final stamp =
       '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-  final branchName = branch == 'ALL' ? 'All Branches (IQRA2 - IQRA5)' : branch;
+  final branchName = branch == 'ALL'
+      ? (kNoble ? 'All Branches (Noble)' : 'All Branches (IQRA1 - IQRA5)')
+      : branch;
   final branches = activeBranches(f);
   final unpaid = mapList(f['unpaidStudents']);
   final fees = mapList(f['feeSchedule']);
@@ -76,7 +79,7 @@ Future<void> exportFinancePdf(Map<String, dynamic> f, String branch) async {
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    'IQRA EDUCATIONAL COMPLEX',
+                    kNoble ? 'NOBLE ACADEMY' : 'IQRA EDUCATIONAL COMPLEX',
                     style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
                   ),
                   pw.SizedBox(height: 2),
@@ -111,7 +114,7 @@ Future<void> exportFinancePdf(Map<String, dynamic> f, String branch) async {
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
-            pw.Text('IQRA Super Admin · Confidential', style: st(6.5, color: PdfColor.fromInt(0xFF6B7280))),
+            pw.Text('$appTitle · Confidential', style: st(6.5, color: PdfColor.fromInt(0xFF6B7280))),
             pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}', style: st(6.5, color: PdfColor.fromInt(0xFF6B7280))),
           ],
         ),

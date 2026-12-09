@@ -344,11 +344,34 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Skoolific wordmark only (removed the white-circle
-                      // logo above it — it duplicated the brand mark)
-                      Image.asset(
-                        'assets/images/skoolific.png',
-                        width: 170,
+                      // Skoolific wordmark on a white card so it stays
+                      // readable and large on the coloured background.
+                      Container(
+                        width: MediaQuery.sizeOf(context).width < 380
+                            ? 190
+                            : 230,
+                        height: MediaQuery.sizeOf(context).width < 380
+                            ? 74
+                            : 86,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.18),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          'assets/images/skoolific.png',
+                          fit: BoxFit.contain,
+                        ),
                       ),
                       const SizedBox(height: 28),
                       _LoginCard(

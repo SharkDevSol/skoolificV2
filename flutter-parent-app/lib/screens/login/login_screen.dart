@@ -379,10 +379,8 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const CircleLogo(),
-                    const SizedBox(height: 12),
-                    Image.asset('assets/images/skoolific.png', width: 140),
+                  children: const [
+                    _WhiteLogoCard(),
                   ],
                 ),
               ),
@@ -549,18 +547,32 @@ class _WavePainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class CircleLogo extends StatelessWidget {
-  const CircleLogo({super.key});
+/// The Skoolific logo on a crisp white card. It is used by IQRA, Bilal and
+/// Noble so the mark stays readable on the coloured login background and is
+/// large enough on phones.
+class _WhiteLogoCard extends StatelessWidget {
+  const _WhiteLogoCard();
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 64,
-      height: 64,
+    final width = MediaQuery.sizeOf(context).width;
+    return Container(
+      width: width < 380 ? 190 : 230,
+      height: width < 380 ? 74 : 86,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
       child: Image.asset(
-        kNoble ? AppBrand.logo : 'assets/images/skoolific.png',
-        width: 64,
-        height: 64,
+        'assets/images/skoolific.png',
         fit: BoxFit.contain,
       ),
     );

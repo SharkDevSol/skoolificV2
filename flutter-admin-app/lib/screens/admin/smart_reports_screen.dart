@@ -4,29 +4,17 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/smart_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/ethiopian_date.dart';
 import '../../widgets/app_widgets.dart';
-
-const List<String> _months = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
 
 String _ymd(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 DateTime? _parse(Object? value) => DateTime.tryParse('${value ?? ''}');
 
-String _fullDate(Object? value) {
-  final d = _parse(value);
-  if (d == null) return '${value ?? ''}';
-  return '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]} ${d.year}';
-}
+String _fullDate(Object? value) => EthiopianDate.formatLong(value);
 
-String _shortDate(Object? value) {
-  final d = _parse(value);
-  if (d == null) return '${value ?? ''}';
-  return '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1].substring(0, 3)}';
-}
+String _shortDate(Object? value) => EthiopianDate.formatShort(value);
 
 String _weekday(Object? value) {
   final d = _parse(value);
@@ -184,8 +172,11 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
   String get _rangeLabel {
     final (from, to) = _range();
     if (_period == 0) return _fullDate(from);
-    if (_period == 1) return '${_shortDate(from)} - ${_shortDate(to)} ${to.year}';
-    return '${_months[from.month - 1]} ${from.year}';
+    if (_period == 1) {
+      final end = EthiopianDate.fromGregorian(to);
+      return '${_shortDate(from)} - ${_shortDate(to)} ${end.year}';
+    }
+    return EthiopianDate.fromGregorian(from).monthYear;
   }
 
   void _shiftPeriod(int direction) {
@@ -351,6 +342,34 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                   },
                 ),
               ),
+              if ('${_att?['classTeacher']?['teacher_name'] ?? ''}'.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 2),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.person_pin_circle_outlined,
+                          size: 14, color: AppColors.primary),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          'Class teacher: ${_att?['classTeacher']?['teacher_name']}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.only(top: 6, left: 2),
+                  child: Text(
+                    'No class teacher assigned to this class',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                  ),
+                ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -621,6 +640,12 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
             )),
       ],
       const SizedBox(height: 14),
+      if (students.isEmpty)
+        const AppCard(
+          child: Text('No students in this class',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+        )
+      else ...[
       Text('Students (${filtered.length} of ${students.length})',
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
       const SizedBox(height: 8),
@@ -700,6 +725,7 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
           ),
         );
       }),
+      ],
     ];
   }
 
@@ -1059,6 +1085,17 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
                       Text(subject,
                           style: const TextStyle(
                               fontSize: 14, fontWeight: FontWeight.w800)),
+                      if ('${report['teacherName'] ?? ''}'.trim().isNotEmpty)
+                        Text(
+                          'Teacher: ${report['teacherName']}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
                       Text('$complete complete · $partial incomplete',
                           style: const TextStyle(
                               fontSize: 10, color: AppColors.textSecondary)),
@@ -1100,6 +1137,26 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
     final complete = (stats['complete'] as num?)?.toInt() ?? 0;
 
     return [
+      if ('${report['teacherName'] ?? ''}'.trim().isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              const Icon(Icons.person_pin_circle_outlined,
+                  size: 15, color: AppColors.primary),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'Subject teacher: ${report['teacherName']}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -1201,6 +1258,12 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
       Text('Students (${students.length})',
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
       const SizedBox(height: 6),
+      if (students.isEmpty)
+        const AppCard(
+          child: Text('No students in this class',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+        )
+      else
       ...students.map((student) {
         final total = ((student['total'] as num?) ?? 0).toDouble();
         final marked = student['marked'] == true;
@@ -1461,11 +1524,9 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
   Widget _dateBox(String label, DateTime? value, ValueChanged<DateTime?> onPick) {
     return GestureDetector(
       onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
+        final picked = await showEthiopianDatePicker(
+          context,
           initialDate: value ?? DateTime.now(),
-          firstDate: DateTime(2020),
-          lastDate: DateTime.now().add(const Duration(days: 365)),
         );
         if (picked != null) onPick(picked);
       },
@@ -1479,7 +1540,8 @@ class _SmartReportsScreenState extends State<SmartReportsScreen>
             const Icon(Icons.event, size: 14, color: AppColors.primary),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(value == null ? label : _ymd(value),
+              child: Text(
+                  value == null ? label : EthiopianDate.formatLong(value),
                   style: const TextStyle(
                       fontSize: 11, fontWeight: FontWeight.w700)),
             ),

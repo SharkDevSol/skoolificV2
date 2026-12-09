@@ -4,31 +4,17 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../brand.dart';
+import '../ethiopian_date.dart';
 import '../tab_handle.dart';
 import '../theme.dart';
 import '../ui.dart';
 
-const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
 String _ymd(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-DateTime? _parse(Object? value) => DateTime.tryParse('${value ?? ''}');
+String _fullDate(Object? value) => EthiopianDate.formatLong(value);
 
-String _fullDate(Object? value) {
-  final d = _parse(value);
-  if (d == null) return '${value ?? ''}';
-  return '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]} ${d.year}';
-}
-
-String _shortDate(Object? value) {
-  final d = _parse(value);
-  if (d == null) return '${value ?? ''}';
-  return '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1].substring(0, 3)}';
-}
+String _shortDate(Object? value) => EthiopianDate.formatShort(value);
 
 Color _rateColor(double rate) {
   if (rate >= 85) return const Color(0xFF2E7D32);
@@ -214,8 +200,11 @@ class _SmartTabState extends State<SmartTab> {
   String get _rangeLabel {
     final (from, to) = _range();
     if (_period == 0) return _fullDate(from);
-    if (_period == 1) return '${_shortDate(from)} - ${_shortDate(to)} ${to.year}';
-    return '${_months[from.month - 1]} ${from.year}';
+    if (_period == 1) {
+      final end = EthiopianDate.fromGregorian(to);
+      return '${_shortDate(from)} - ${_shortDate(to)} ${end.year}';
+    }
+    return EthiopianDate.fromGregorian(from).monthYear;
   }
 
   void _shiftPeriod(int direction) {
@@ -458,6 +447,34 @@ class _SmartTabState extends State<SmartTab> {
               setState(() => _attClass = value);
               _loadAttendance();
             }),
+            if ('${report?['classTeacher']?['teacher_name'] ?? ''}'.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, left: 2),
+                child: Row(
+                  children: [
+                    Icon(Icons.person_pin_circle_outlined, size: 14, color: c.primary),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        'Class teacher: ${report?['classTeacher']?['teacher_name']}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: c.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 6, left: 2),
+                child: Text(
+                  'No class teacher assigned to this class',
+                  style: TextStyle(fontSize: 10.5, color: c.muted),
+                ),
+              ),
             const SizedBox(height: 8),
             Segmented(
               options: const ['Day', 'Week', 'Month'],
@@ -633,6 +650,9 @@ class _SmartTabState extends State<SmartTab> {
                 ),
               )),
         ],
+        if (students.isEmpty)
+          const EmptyBox('No students in this class')
+        else ...[
         SectionTitle('Students', trailing: '${filtered.length} of ${students.length}'),
         Wrap(
           spacing: 6,
@@ -707,6 +727,7 @@ class _SmartTabState extends State<SmartTab> {
             ),
           );
         }),
+        ],
       ],
     ];
   }
@@ -947,6 +968,16 @@ class _SmartTabState extends State<SmartTab> {
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 color: c.text)),
+                        if ('${r['teacherName'] ?? ''}'.trim().isNotEmpty)
+                          Text(
+                            'Teacher: ${r['teacherName']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: c.primary),
+                          ),
                         Text(
                           r['exists'] == true
                               ? '$complete complete · $partial incomplete'
@@ -988,6 +1019,26 @@ class _SmartTabState extends State<SmartTab> {
           },
           hint: 'Subject',
         ),
+        if ('${report?['teacherName'] ?? ''}'.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 2),
+            child: Row(
+              children: [
+                Icon(Icons.person_pin_circle_outlined, size: 14, color: c.primary),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    'Subject teacher: ${report?['teacherName']}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: c.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         const SizedBox(height: 8),
         StatGrid(
           children: [
@@ -1087,6 +1138,9 @@ class _SmartTabState extends State<SmartTab> {
           );
         }),
         SectionTitle('Students', trailing: '${students.length}'),
+        if (students.isEmpty)
+          const EmptyBox('No students in this class')
+        else
         ...students.map((student) {
           final total = ((student['total'] as num?) ?? 0).toDouble();
           final marked = student['marked'] == true;
@@ -1439,11 +1493,9 @@ class _SmartTabState extends State<SmartTab> {
       String label, DateTime? value, AppColors c, ValueChanged<DateTime?> onPick) {
     return GestureDetector(
       onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
+        final picked = await showEthiopianDatePicker(
+          context,
           initialDate: value ?? DateTime.now(),
-          firstDate: DateTime(2020),
-          lastDate: DateTime.now().add(const Duration(days: 365)),
         );
         if (picked != null) onPick(picked);
       },
@@ -1458,7 +1510,7 @@ class _SmartTabState extends State<SmartTab> {
             Icon(Icons.event, size: 14, color: c.primary),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(value == null ? label : _ymd(value),
+              child: Text(value == null ? label : EthiopianDate.formatLong(value),
                   style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,

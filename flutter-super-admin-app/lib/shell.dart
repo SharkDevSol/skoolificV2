@@ -485,6 +485,22 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                       child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 21),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () => widget.onLogout(),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+                      ),
+                      child: const Icon(Icons.logout_rounded, color: Colors.white, size: 20),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),

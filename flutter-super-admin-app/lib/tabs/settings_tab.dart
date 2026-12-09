@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../brand.dart';
 import '../l10n.dart';
 import '../tab_handle.dart';
 import '../theme.dart';
@@ -312,7 +313,7 @@ class _SettingsTabState extends State<SettingsTab> {
           const SizedBox(height: 8),
           Center(
             child: Text(
-              'IQRA Super Admin · v2.0.0',
+              '$appTitle · v2.0.0',
               style: TextStyle(fontSize: 10, color: c.muted),
             ),
           ),
@@ -376,7 +377,13 @@ class _SettingsTabState extends State<SettingsTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _groupTitle(c, Icons.vpn_key_outlined, 'Branch Admin Accounts (IQRA2 – IQRA5)'),
+          _groupTitle(
+            c,
+            Icons.vpn_key_outlined,
+            kNoble
+                ? 'Branch Admin Accounts (Noble)'
+                : 'Branch Admin Accounts (IQRA2 – IQRA5)',
+          ),
           Text(
             'Change the username or password used to log in to each branch admin page.',
             style: TextStyle(fontSize: 11.5, color: c.muted, height: 1.4),

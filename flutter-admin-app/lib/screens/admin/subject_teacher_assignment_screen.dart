@@ -64,6 +64,22 @@ class _SubjectTeacherAssignmentScreenState extends State<SubjectTeacherAssignmen
 
   int get _assignedCount => _assignedToTeacher.length;
 
+  /// Subject + class combinations that are still free. A combination that is
+  /// already assigned (to this teacher or another one) is removed from the
+  /// list — e.g. after assigning Ahmed to Mathematics G5/G6 those two rows no
+  /// longer appear in the picker. Removing a chip above puts it back.
+  List<Map<String, dynamic>> get _available {
+    final taken = <String>{};
+    for (final key in _selected) {
+      final marker = key.indexOf('|||');
+      if (marker < 0) continue;
+      taken.add(key.substring(marker + 3).trim().toLowerCase());
+    }
+    return _combinations
+        .where((c) => !taken.contains(_subjectClass(c).trim().toLowerCase()))
+        .toList();
+  }
+
   Future<void> _save() async {
     setState(() => _saving = true);
     final list = _selected.map((key) {
@@ -82,8 +98,8 @@ class _SubjectTeacherAssignmentScreenState extends State<SubjectTeacherAssignmen
 
   List<Map<String, dynamic>> get _filtered {
     final q = _search.trim().toLowerCase();
-    if (q.isEmpty) return _combinations;
-    return _combinations.where((c) => '${c['subject_name'] ?? ''} ${c['class_name'] ?? ''} ${_subjectClass(c)}'.toLowerCase().contains(q)).toList();
+    if (q.isEmpty) return _available;
+    return _available.where((c) => '${c['subject_name'] ?? ''} ${c['class_name'] ?? ''} ${_subjectClass(c)}'.toLowerCase().contains(q)).toList();
   }
 
   @override
