@@ -194,7 +194,7 @@ class _HrLeaveScreenState extends State<HrLeaveScreen> with SingleTickerProvider
 
       return AlertDialog(
         title: const Text('Grant leave'),
-        content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        content: SizedBox(width: MediaQuery.of(ctx).size.width > 600 ? 520 : MediaQuery.of(ctx).size.width - 32, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           DropdownButtonFormField<int>(
             value: staffIndex,
             isExpanded: true,

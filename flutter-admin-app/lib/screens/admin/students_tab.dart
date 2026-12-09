@@ -101,7 +101,7 @@ class _StudentsTabState extends State<StudentsTab> {
         return AlertDialog(
           title: Text('Edit ${name.text.isEmpty ? 'student' : name.text}'),
           content: SizedBox(
-            width: 520,
+            width: MediaQuery.of(ctx).size.width > 600 ? 520 : MediaQuery.of(ctx).size.width - 32,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 TextField(controller: name, decoration: const InputDecoration(labelText: 'Student name')),

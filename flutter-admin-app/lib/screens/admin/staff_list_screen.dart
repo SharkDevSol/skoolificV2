@@ -118,7 +118,7 @@ class _StaffListScreenState extends State<StaffListScreen> with SingleTickerProv
         return AlertDialog(
           title: Text('Edit ${nameCtrl.text.isEmpty ? 'staff' : nameCtrl.text}'),
           content: SizedBox(
-            width: 540,
+            width: MediaQuery.of(ctx).size.width > 620 ? 540 : MediaQuery.of(ctx).size.width - 32,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full name')),

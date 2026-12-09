@@ -83,7 +83,7 @@ class _TeacherEvaluationScreenState extends State<TeacherEvaluationScreen> with 
     await showDialog(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
       return AlertDialog(
         title: Text(form == null ? 'Create Evaluation Form' : 'Edit Evaluation Form'),
-        content: SizedBox(width: 640, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        content: SizedBox(width: MediaQuery.of(ctx).size.width > 720 ? 640 : MediaQuery.of(ctx).size.width - 32, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Form name')),
           const SizedBox(height: 8),
           Row(children: [
@@ -266,7 +266,7 @@ class _TeacherEvaluationScreenState extends State<TeacherEvaluationScreen> with 
       final maxTotal = indicatorMax();
       return AlertDialog(
         title: Text('${form['name'] ?? 'Evaluation'}'),
-        content: SizedBox(width: 680, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        content: SizedBox(width: MediaQuery.of(ctx).size.width > 760 ? 680 : MediaQuery.of(ctx).size.width - 32, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (teachers.isEmpty)
             const Padding(
               padding: EdgeInsets.only(bottom: 8),

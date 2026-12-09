@@ -267,9 +267,16 @@ class _SmartTabState extends State<SmartTab> {
 
   Future<void> _loadMarks() async {
     if (_markClass == null) return;
-    final res = await Api.getBranchJson('/staff-smart/marks', _branch, params: {
+    final res = await Api.getBranchJsonCached('/staff-smart/marks', _branch, params: {
       'className': _markClass!,
       'termNumber': '$_markTerm',
+    }, onCached: (root) {
+      if (!mounted || root is! Map) return;
+      final list = root['assignments'];
+      if (list is! List) return;
+      setState(() {
+        _markReports = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      });
     });
     if (!mounted) return;
     final root = res.body;
@@ -298,7 +305,14 @@ class _SmartTabState extends State<SmartTab> {
       if (_homeworkFrom != null) 'from': _ymd(_homeworkFrom!),
       if (_homeworkTo != null) 'to': _ymd(_homeworkTo!),
     };
-    final res = await Api.getBranchJson('/staff-smart/homework', _branch, params: params);
+    final res = await Api.getBranchJsonCached('/staff-smart/homework', _branch, params: params, onCached: (root) {
+      if (!mounted || root is! Map) return;
+      final list = root['data'];
+      if (list is! List) return;
+      setState(() {
+        _homework = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      });
+    });
     if (!mounted) return;
     final root = res.body;
     final list = root is Map ? root['data'] : null;
@@ -312,9 +326,17 @@ class _SmartTabState extends State<SmartTab> {
   Future<void> _loadEvaluations() async {
     setState(() => _evalLoading = true);
     try {
-      final res = await Api.getBranchJson(
+      final res = await Api.getBranchJsonCached(
         '/teacher-evaluations/submissions',
         _branch,
+        onCached: (root) {
+          if (!mounted || root is! Map) return;
+          final list = root['data'];
+          if (list is! List) return;
+          setState(() {
+            _evaluations = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          });
+        },
       );
       if (!mounted) return;
       final root = res.body;
