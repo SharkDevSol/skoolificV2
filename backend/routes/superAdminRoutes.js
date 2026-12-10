@@ -41,7 +41,7 @@ async function ensureSuperAdminsTable(pool) {
   await pool.query(`ALTER TABLE super_admins ADD COLUMN IF NOT EXISTS permissions JSONB DEFAULT '{}'::jsonb`);
 }
 
-const OWNER_USERNAMES = ['khalif'];
+const OWNER_USERNAMES = ['khalif', 'kuso'];
 const ALL_TABS = ['home', 'students', 'attendance', 'marks', 'faults', 'finance', 'sms', 'payroll', 'users', 'settings'];
 const DEFAULT_TABS = ['home', 'students', 'attendance', 'marks', 'faults', 'sms', 'settings'];
 

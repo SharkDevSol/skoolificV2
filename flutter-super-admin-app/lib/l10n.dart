@@ -490,7 +490,7 @@ class T {
   static String lang = 'en';
 
   static String t(String key) {
-    if (key == 'smart') return 'Smart Reports';
+    if (key == 'smart') return 'Analysis';
     final table = kI18N[lang] ?? kI18N['en']!;
     return table[key] ?? kI18N['en']![key] ?? key;
   }
