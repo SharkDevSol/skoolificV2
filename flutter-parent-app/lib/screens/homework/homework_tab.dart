@@ -207,6 +207,7 @@ class _HomeworkTabState extends State<HomeworkTab> {
     final feedback = '${item['feedback'] ?? ''}'.trim();
     final ward = '${item['ward'] ?? ''}'.trim();
     final subject = '${item['subject_name'] ?? ''}'.trim();
+    final start = _date(item['start_date'] ?? item['homework_date']);
     final due = _date(item['due_date']);
     final late = item['is_late'] == true;
 
@@ -266,11 +267,14 @@ class _HomeworkTabState extends State<HomeworkTab> {
               children: [
                 const Icon(Icons.event_outlined, size: 14, color: AppColors.textMuted),
                 const SizedBox(width: 4),
-                Text(due.isEmpty ? 'No deadline' : 'Deadline: $due',
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: late ? AppColors.danger : AppColors.textSecondary,
-                        fontWeight: late ? FontWeight.w700 : FontWeight.w500)),
+                Flexible(
+                  child: Text(
+                      'Start: ${start.isEmpty ? '-' : start} · Due: ${due.isEmpty ? 'No deadline' : due}',
+                      style: TextStyle(
+                          fontSize: 10,
+                          color: late ? AppColors.danger : AppColors.textSecondary,
+                          fontWeight: late ? FontWeight.w700 : FontWeight.w500)),
+                ),
                 if (late) ...[
                   const SizedBox(width: 6),
                   const Text('LATE',
