@@ -20,6 +20,7 @@ import '../../screens/discipline/discipline_tab.dart';
 import '../../screens/messages/messages_tab.dart';
 import '../../screens/notifications/notifications_tab.dart';
 import '../../screens/eval_book/eval_book_tab.dart';
+import '../../screens/homework/homework_tab.dart';
 import '../core/services/payment_reminder_service.dart';
 
 class AppShell extends StatefulWidget {
@@ -36,6 +37,7 @@ class AppShell extends StatefulWidget {
   // v4.9: push tap deep-links to pushed pages (messages, discipline)
   static void Function()? openMessages;
   static void Function()? openDiscipline;
+  static void Function()? openHomework;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -72,6 +74,9 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     };
     AppShell.openDiscipline = () {
       if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const DisciplineTab()));
+    };
+    AppShell.openHomework = () {
+      if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const HomeworkTab()));
     };
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
@@ -515,6 +520,8 @@ class _ExpandableMenu extends StatelessWidget {
             crossAxisSpacing: 16,
             children: [
               _MenuTile('Messages', Icons.chat_bubble_outline, AppColors.info, () => _nav(context, const MessagesTab())),
+              _MenuTile('Homework', Icons.menu_book_rounded, AppColors.success,
+                  () => _nav(context, const HomeworkTab())),
               _MenuTile(tr(context, 'eval_book'), Icons.menu_book_outlined, Colors.teal, () => _nav(context, const EvalBookTab())),
               _MenuTile('Discipline', Icons.gavel_outlined, Colors.deepPurple, () => _nav(context, const DisciplineTab())),
               // FIX 5: Notifications REMOVED from menu — it lives in the header bell now

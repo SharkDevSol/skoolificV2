@@ -1785,7 +1785,7 @@ router.post('/login', async (req, res) => {
         staffType: user.staffType,
         className: user.className
       },
-      process.env.JWT_EXPIRES_IN || '24h'
+      process.env.JWT_EXPIRES_IN || '365d'
     );
 
     res.json({

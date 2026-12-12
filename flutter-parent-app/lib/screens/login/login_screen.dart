@@ -556,13 +556,14 @@ class _WhiteLogoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
+    final diameter = width < 380 ? 112.0 : 128.0;
     return Container(
-      width: width < 380 ? 190 : 230,
-      height: width < 380 ? 74 : 86,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      width: diameter,
+      height: diameter,
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.18),

@@ -348,18 +348,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       // readable and large on the coloured background.
                       Container(
                         width: MediaQuery.sizeOf(context).width < 380
-                            ? 190
-                            : 230,
+                            ? 112
+                            : 128,
                         height: MediaQuery.sizeOf(context).width < 380
-                            ? 74
-                            : 86,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 12,
-                        ),
+                            ? 112
+                            : 128,
+                        padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(22),
+                          shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(alpha: 0.18),

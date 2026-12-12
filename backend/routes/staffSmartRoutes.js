@@ -766,10 +766,17 @@ async function ensureHomeworkTables() {
       max_score NUMERIC(6,2) NOT NULL,
       image_data TEXT,
       homework_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      start_date DATE,
+      due_date DATE,
+      start_mode TEXT DEFAULT 'auto',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS start_date DATE`);
+  await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS due_date DATE`);
+  await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS start_mode TEXT DEFAULT 'auto'`);
+  await pool.query(`UPDATE homework SET start_date = homework_date WHERE start_date IS NULL`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS homework_scores (
       id SERIAL PRIMARY KEY,
@@ -778,6 +785,29 @@ async function ensureHomeworkTables() {
       student_name TEXT NOT NULL,
       score NUMERIC(6,2) NOT NULL,
       score_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (homework_id, school_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS homework_submissions (
+      id SERIAL PRIMARY KEY,
+      homework_id INTEGER NOT NULL REFERENCES homework(id) ON DELETE CASCADE,
+      school_id TEXT NOT NULL,
+      student_name TEXT NOT NULL,
+      guardian_username TEXT,
+      status TEXT NOT NULL DEFAULT 'submitted',
+      submitted_at TIMESTAMPTZ,
+      approved_at TIMESTAMPTZ,
+      rejected_at TIMESTAMPTZ,
+      checked_at TIMESTAMPTZ,
+      graded_at TIMESTAMPTZ,
+      teacher_note TEXT,
+      feedback TEXT,
+      score NUMERIC(6,2),
+      max_score NUMERIC(6,2),
+      is_late BOOLEAN DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE (homework_id, school_id)
@@ -802,13 +832,143 @@ async function getHomeworkWithScores(id) {
     'SELECT * FROM homework_scores WHERE homework_id = $1 ORDER BY score_date DESC, id DESC',
     [id]
   );
+  const submissions = await pool.query(
+    `SELECT * FROM homework_submissions
+      WHERE homework_id = $1
+      ORDER BY updated_at DESC, id DESC`,
+    [id]
+  ).catch(() => ({ rows: [] }));
   const h = hw.rows[0];
   const mapped = scores.rows.map(s => ({
     ...s,
     percentage: h.max_score ? (Number(s.score) / Number(h.max_score)) * 100 : 0,
     grade: gradeFor(s.score, h.max_score),
   }));
-  return { ...h, percentage: 0, scores: mapped };
+  return { ...h, percentage: 0, scores: mapped, submissions: submissions.rows };
+}
+
+async function getGuardianWards(db, guardianUsername) {
+  const tables = await db.query(
+    `SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'classes_schema' ORDER BY table_name`
+  );
+  const meta = [];
+  for (const row of tables.rows) {
+    const className = String(row.table_name);
+    try {
+      const cols = await db.query(
+        `SELECT column_name FROM information_schema.columns
+          WHERE table_schema='classes_schema' AND table_name=$1
+            AND column_name IN ('guardian_username','guardian_phone','is_active','school_id','class_id','class')`,
+        [className]
+      );
+      const available = new Set(cols.rows.map((r) => r.column_name));
+      if (available.has('guardian_username')) meta.push({ className, available });
+    } catch (_) {}
+  }
+
+  const phones = new Map();
+  for (const { className, available } of meta) {
+    if (!available.has('guardian_phone')) continue;
+    const active = available.has('is_active') ? 'AND (is_active = TRUE OR is_active IS NULL)' : '';
+    const rows = await db.query(
+      `SELECT TRIM(guardian_phone::text) AS phone FROM classes_schema."${className}"
+        WHERE LOWER(guardian_username)=LOWER($1) AND guardian_phone IS NOT NULL
+          AND TRIM(guardian_phone::text) <> '' ${active}`,
+      [guardianUsername]
+    ).catch(() => ({ rows: [] }));
+    for (const r of rows.rows) {
+      const p = String(r.phone || '').trim();
+      if (p) phones.set(p, (phones.get(p) || 0) + 1);
+    }
+  }
+  let primaryPhone = '';
+  for (const [phone, count] of phones) {
+    if (!primaryPhone || count > phones.get(primaryPhone)) primaryPhone = phone;
+  }
+
+  const wards = [];
+  const seen = new Set();
+  for (const { className, available } of meta) {
+    const active = available.has('is_active') ? 'AND (is_active = TRUE OR is_active IS NULL)' : '';
+    const classExpr = available.has('class') ? 'class' : `'${className}' AS class`;
+    let where;
+    let params;
+    if (primaryPhone && available.has('guardian_phone')) {
+      where = `WHERE (TRIM(guardian_phone::text) = $1
+                 OR (LOWER(guardian_username)=LOWER($2)
+                     AND (guardian_phone IS NULL OR TRIM(guardian_phone::text) = '')))
+               ${active}`;
+      params = [primaryPhone, guardianUsername];
+    } else {
+      where = `WHERE LOWER(guardian_username)=LOWER($1) ${active}`;
+      params = [guardianUsername];
+    }
+    const rows = await db.query(
+      `SELECT student_name, school_id, class_id, ${classExpr},
+              guardian_username, guardian_phone
+         FROM classes_schema."${className}" ${where}`,
+      params
+    ).catch(() => ({ rows: [] }));
+    for (const r of rows.rows) {
+      const key = `${String(r.student_name || '').trim().toLowerCase()}|${r.class || className}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      wards.push({
+        ...r,
+        class: r.class || className,
+        guardianUsername: r.guardian_username || guardianUsername,
+      });
+    }
+  }
+  return wards;
+}
+
+async function notifyHomeworkCreated(db, homework) {
+  try {
+    const className = String(homework.class_name || '');
+    if (!/^[A-Za-z0-9_]+$/.test(className)) return;
+    const table = await db.query(
+      `SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'classes_schema' AND LOWER(table_name) = LOWER($1)
+        LIMIT 1`,
+      [className]
+    );
+    if (!table.rows.length) return;
+    const actual = String(table.rows[0].table_name);
+    const active = await db.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema='classes_schema' AND table_name=$1 AND column_name='is_active'`,
+      [actual]
+    );
+    const activeFilter = active.rows.length
+      ? 'AND (is_active = TRUE OR is_active IS NULL)'
+      : '';
+    const guardians = await db.query(
+      `SELECT DISTINCT TRIM(guardian_username) AS guardian_username
+         FROM classes_schema."${actual}"
+        WHERE guardian_username IS NOT NULL
+          AND TRIM(guardian_username) <> ''
+          ${activeFilter}`,
+    );
+    const { notifyGuardianPush } = require('../services/guardianPush');
+    const dueText = homework.due_date ? ` Due: ${ymd(new Date(homework.due_date))}.` : '';
+    for (const row of guardians.rows) {
+      await notifyGuardianPush(
+        row.guardian_username,
+        'New homework',
+        `${homework.subject_name}: ${homework.title}.${dueText}`,
+        {
+          type: 'homework',
+          homeworkId: String(homework.id),
+          subject: homework.subject_name,
+          className: homework.class_name,
+        }
+      ).catch(() => {});
+    }
+  } catch (error) {
+    console.warn('notifyHomeworkCreated warning:', error.message);
+  }
 }
 
 router.get('/homework', authenticateWithBranch, async (req, res) => {
@@ -848,7 +1008,12 @@ router.get('/homework', authenticateWithBranch, async (req, res) => {
               COUNT(s.id)::int AS score_count,
               COALESCE(ROUND(AVG(s.score), 2), 0) AS average_score,
               COALESCE(SUM(CASE WHEN s.score = 0 THEN 1 ELSE 0 END), 0)::int AS zero_count,
-              COALESCE(SUM(CASE WHEN s.score > 0 AND s.score < (h.max_score * 0.5) THEN 1 ELSE 0 END), 0)::int AS low_count
+              COALESCE(SUM(CASE WHEN s.score > 0 AND s.score < (h.max_score * 0.5) THEN 1 ELSE 0 END), 0)::int AS low_count,
+              (SELECT COUNT(*)::int FROM homework_submissions hs WHERE hs.homework_id = h.id AND hs.status = 'submitted') AS submitted_count,
+              (SELECT COUNT(*)::int FROM homework_submissions hs WHERE hs.homework_id = h.id AND hs.status = 'approved') AS approved_count,
+              (SELECT COUNT(*)::int FROM homework_submissions hs WHERE hs.homework_id = h.id AND hs.status = 'rejected') AS rejected_count,
+              (SELECT COUNT(*)::int FROM homework_submissions hs WHERE hs.homework_id = h.id AND hs.status = 'checked') AS checked_count,
+              (SELECT COUNT(*)::int FROM homework_submissions hs WHERE hs.homework_id = h.id AND hs.status = 'graded') AS graded_count
          FROM homework h
          LEFT JOIN homework_scores s ON s.homework_id = h.id
         ${where}
@@ -866,7 +1031,10 @@ router.get('/homework', authenticateWithBranch, async (req, res) => {
 router.post('/homework', authenticateWithBranch, async (req, res) => {
   try {
     await ensureHomeworkTables();
-    const { teacherName, className, subjectName, title, maxScore, image, date } = req.body;
+    const {
+      teacherName, className, subjectName, title, maxScore, image, date,
+      startDate, dueDate, startMode,
+    } = req.body;
     const max = parseFloat(maxScore);
     if (!className || !subjectName || !title || !Number.isFinite(max) || max <= 0 || max > 50) {
       return res.status(400).json({ error: 'Class, subject, title and a max score between 1 and 50 are required' });
@@ -876,12 +1044,26 @@ router.post('/homework', authenticateWithBranch, async (req, res) => {
     }
     const db = req.branchPool || pool;
     const hwDate = date ? String(date) : ymd(new Date());
+    const start = startDate ? String(startDate) : hwDate;
+    const due = dueDate ? String(dueDate) : null;
+    if (due && due < start) {
+      return res.status(400).json({ error: 'The due date cannot be before the start date' });
+    }
     const result = await db.query(
-      `INSERT INTO homework (teacher_name, class_name, subject_name, title, max_score, image_data, homework_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [teacherName || null, className, subjectName, title, max, image || null, hwDate]
+      `INSERT INTO homework
+         (teacher_name, class_name, subject_name, title, max_score, image_data,
+          homework_date, start_date, due_date, start_mode)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      [
+        teacherName || null, className, subjectName, title, max, image || null,
+        hwDate, start, due, startMode || (startDate ? 'fixed' : 'auto'),
+      ]
     );
-    res.status(201).json({ data: result.rows[0] });
+    const created = result.rows[0];
+    notifyHomeworkCreated(db, created).catch((err) =>
+      console.warn('Homework push warning:', err.message)
+    );
+    res.status(201).json({ data: created });
   } catch (error) {
     console.error('Homework create error:', error);
     res.status(500).json({ error: 'Failed to save homework', details: error.message });
@@ -957,4 +1139,226 @@ router.delete('/homework/:id', authenticateWithBranch, async (req, res) => {
   }
 });
 
+/* ------------------------------------------------ guardian homework portal */
+
+async function guardianForStudent(db, className, schoolId) {
+  try {
+    if (!/^[A-Za-z0-9_]+$/.test(String(className))) return null;
+    const table = await db.query(
+      `SELECT table_name FROM information_schema.tables
+        WHERE table_schema='classes_schema' AND LOWER(table_name)=LOWER($1) LIMIT 1`,
+      [className]
+    );
+    if (!table.rows.length) return null;
+    const actual = String(table.rows[0].table_name);
+    const row = await db.query(
+      `SELECT guardian_username, student_name FROM classes_schema."${actual}"
+        WHERE TRIM(school_id::text)=TRIM($1) LIMIT 1`,
+      [String(schoolId)]
+    );
+    return row.rows[0] || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+const guardianHomeworkRouter = express.Router();
+
+guardianHomeworkRouter.get('/:guardianUsername', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    const db = req.branchPool || pool;
+    let guardianUsername = String(req.params.guardianUsername || '').trim();
+    try { guardianUsername = decodeURIComponent(guardianUsername); } catch (_) {}
+    const wards = await getGuardianWards(db, guardianUsername);
+    const items = [];
+    const seen = new Set();
+    for (const ward of wards) {
+      const className = String(ward.class || '');
+      if (!className) continue;
+      const rows = await db.query(
+        `SELECT h.*,
+                s.status, s.submitted_at, s.approved_at, s.rejected_at,
+                s.checked_at, s.graded_at, s.teacher_note, s.feedback,
+                s.score, s.is_late
+           FROM homework h
+           LEFT JOIN homework_submissions s
+             ON s.homework_id = h.id
+            AND TRIM(s.school_id::text) = TRIM($2)
+          WHERE LOWER(h.class_name) = LOWER($1)
+          ORDER BY h.homework_date DESC, h.id DESC`,
+        [className, String(ward.school_id)]
+      ).catch(() => ({ rows: [] }));
+      for (const h of rows.rows) {
+        const key = `${h.id}|${ward.school_id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push({
+          ...h,
+          ward: ward.student_name,
+          schoolId: ward.school_id,
+          className: ward.class,
+          status: h.status || 'assigned',
+        });
+      }
+    }
+    items.sort((a, b) => {
+      const ad = String(a.homework_date || '');
+      const bd = String(b.homework_date || '');
+      return bd.localeCompare(ad) || Number(b.id) - Number(a.id);
+    });
+    res.json({ success: true, data: { wards, homework: items } });
+  } catch (error) {
+    console.error('Guardian homework list error:', error);
+    res.status(500).json({ error: 'Failed to load homework', details: error.message });
+  }
+});
+
+guardianHomeworkRouter.post('/:guardianUsername/:homeworkId/submit', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    const db = req.branchPool || pool;
+    let guardianUsername = String(req.params.guardianUsername || '').trim();
+    try { guardianUsername = decodeURIComponent(guardianUsername); } catch (_) {}
+    const homeworkId = parseInt(req.params.homeworkId, 10);
+    const schoolId = String(req.body?.schoolId || '').trim();
+    if (!Number.isFinite(homeworkId) || !schoolId) {
+      return res.status(400).json({ error: 'homeworkId and schoolId are required' });
+    }
+    const hw = await db.query('SELECT * FROM homework WHERE id=$1', [homeworkId]);
+    if (!hw.rows.length) return res.status(404).json({ error: 'Homework not found' });
+    const homework = hw.rows[0];
+    const wards = await getGuardianWards(db, guardianUsername);
+    const ward = wards.find((w) => String(w.school_id).trim() === schoolId);
+    if (!ward || String(ward.class || '').toLowerCase() !== String(homework.class_name || '').toLowerCase()) {
+      return res.status(403).json({ error: 'This homework does not belong to this student' });
+    }
+    const today = ymd(new Date());
+    const due = homework.due_date ? ymd(new Date(homework.due_date)) : null;
+    const isLate = !!(due && today > due);
+    const result = await db.query(
+      `INSERT INTO homework_submissions
+         (homework_id, school_id, student_name, guardian_username, status,
+          submitted_at, is_late, approved_at, rejected_at, checked_at,
+          graded_at, teacher_note, feedback, score)
+       VALUES ($1,$2,$3,$4,'submitted',NOW(),$5,NULL,NULL,NULL,NULL,NULL,NULL,NULL)
+       ON CONFLICT (homework_id, school_id) DO UPDATE SET
+         student_name = EXCLUDED.student_name,
+         guardian_username = EXCLUDED.guardian_username,
+         status = 'submitted',
+         submitted_at = NOW(),
+         is_late = EXCLUDED.is_late,
+         approved_at = NULL,
+         rejected_at = NULL,
+         checked_at = NULL,
+         graded_at = NULL,
+         teacher_note = NULL,
+         feedback = NULL,
+         score = NULL,
+         updated_at = NOW()
+       RETURNING *`,
+      [homeworkId, schoolId, ward.student_name, guardianUsername, isLate]
+    );
+    res.json({ success: true, data: result.rows[0], isLate });
+  } catch (error) {
+    console.error('Homework submit error:', error);
+    res.status(500).json({ error: 'Failed to submit homework', details: error.message });
+  }
+});
+
+async function updateSubmission(req, res, status, extra = {}) {
+  try {
+    await ensureHomeworkTables();
+    const db = req.branchPool || pool;
+    const homeworkId = parseInt(req.params.homeworkId || req.params.id, 10);
+    const schoolId = String(req.params.schoolId || '').trim();
+    if (!Number.isFinite(homeworkId) || !schoolId) {
+      return res.status(400).json({ error: 'homeworkId and schoolId are required' });
+    }
+    const hw = await db.query('SELECT * FROM homework WHERE id=$1', [homeworkId]);
+    if (!hw.rows.length) return res.status(404).json({ error: 'Homework not found' });
+    const homework = hw.rows[0];
+    const note = String(req.body?.note || req.body?.teacherNote || '').trim();
+    const feedback = String(req.body?.feedback || '').trim();
+    const score = req.body?.score !== undefined && req.body?.score !== null && req.body?.score !== ''
+      ? parseFloat(req.body.score) : null;
+    if (status === 'rejected' && !note) {
+      return res.status(400).json({ error: 'A note is required when rejecting homework' });
+    }
+    if (status === 'graded') {
+      if (!Number.isFinite(score) || score < 0 || score > Number(homework.max_score)) {
+        return res.status(400).json({ error: `Score must be between 0 and ${homework.max_score}` });
+      }
+    }
+    const guardian = await guardianForStudent(db, homework.class_name, schoolId);
+    const guardianUsername = guardian?.guardian_username || null;
+    const sets = [`status=$1`, `updated_at=NOW()`];
+    const values = [status];
+    const add = (sql, value) => { values.push(value); sets.push(`${sql}=$${values.length}`); };
+    if (status === 'approved') sets.push('approved_at=NOW()');
+    if (status === 'rejected') sets.push('rejected_at=NOW()');
+    if (status === 'checked') sets.push('checked_at=NOW()');
+    if (status === 'graded') {
+      sets.push('graded_at=NOW()');
+      add('score', score);
+      add('max_score', Number(homework.max_score));
+      add('feedback', feedback || null);
+    }
+    if (note) add('teacher_note', note);
+    values.push(homeworkId, schoolId);
+    const result = await db.query(
+      `UPDATE homework_submissions
+          SET ${sets.join(', ')}
+        WHERE homework_id=$${values.length - 1} AND TRIM(school_id::text)=TRIM($${values.length})
+        RETURNING *`,
+      values
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Submission not found' });
+    if (status === 'graded') {
+      await db.query(
+        `INSERT INTO homework_scores (homework_id, school_id, student_name, score, score_date)
+         VALUES ($1,$2,$3,$4,CURRENT_DATE)
+         ON CONFLICT (homework_id, school_id) DO UPDATE SET
+           student_name=EXCLUDED.student_name,
+           score=EXCLUDED.score,
+           score_date=CURRENT_DATE,
+           updated_at=NOW()`,
+        [homeworkId, schoolId, result.rows[0].student_name, score]
+      ).catch(() => {});
+    }
+    const parentTitle = status === 'rejected'
+      ? 'Homework needs attention'
+      : status === 'graded'
+        ? 'Homework graded'
+        : status === 'checked'
+          ? 'Homework checked'
+          : 'Homework approved';
+    const parentBody = status === 'rejected'
+      ? `${result.rows[0].student_name}: ${homework.subject_name} homework was rejected. ${note}`
+      : status === 'graded'
+        ? `${result.rows[0].student_name} got ${score}/${Number(homework.max_score)} in ${homework.subject_name}: ${homework.title}. ${feedback}`
+        : `${result.rows[0].student_name}: ${homework.subject_name} homework is ${status}.`;
+    if (guardianUsername) {
+      const { notifyGuardianPush } = require('../services/guardianPush');
+      notifyGuardianPush(guardianUsername, parentTitle, parentBody, {
+        type: 'homework',
+        homeworkId: String(homeworkId),
+        subject: homework.subject_name,
+        className: homework.class_name,
+        status,
+      }).catch(() => {});
+    }
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error(`Homework ${status} error:`, error);
+    res.status(500).json({ error: `Failed to ${status} homework`, details: error.message });
+  }
+}
+
+router.post('/homework/:homeworkId/submissions/:schoolId/approve', authenticateWithBranch, (req, res) => updateSubmission(req, res, 'approved'));
+router.post('/homework/:homeworkId/submissions/:schoolId/reject', authenticateWithBranch, (req, res) => updateSubmission(req, res, 'rejected'));
+router.post('/homework/:homeworkId/submissions/:schoolId/check', authenticateWithBranch, (req, res) => updateSubmission(req, res, 'checked'));
+router.post('/homework/:homeworkId/submissions/:schoolId/grade', authenticateWithBranch, (req, res) => updateSubmission(req, res, 'graded'));
+
 module.exports = router;
+module.exports.guardianHomeworkRouter = guardianHomeworkRouter;

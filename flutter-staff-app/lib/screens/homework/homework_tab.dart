@@ -247,6 +247,9 @@ class _HomeworkTabState extends State<HomeworkTab> {
     final maxScore = _asDouble(item['max_score']);
     final count = _asInt(item['score_count']);
     final date = _dateOnly(item['homework_date']);
+    final due = _dateOnly(item['due_date']);
+    final submitted = _asInt(item['submitted_count']);
+    final rejected = _asInt(item['rejected_count']);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       child: AppCard(
@@ -275,7 +278,8 @@ class _HomeworkTabState extends State<HomeworkTab> {
                           fontSize: 14, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 3),
                   Text(
-                    '${item['class_name']} · ${item['subject_name']} · $date',
+                    '${item['class_name']} · ${item['subject_name']} · $date'
+                    '${due.isEmpty ? '' : ' · Due $due'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -284,11 +288,16 @@ class _HomeworkTabState extends State<HomeworkTab> {
                   const SizedBox(height: 5),
                   Wrap(
                     spacing: 6,
+                    runSpacing: 4,
                     children: [
                       _pill('Max ${maxScore.toStringAsFixed(0)}',
                           AppColors.primary),
-                      _pill('$count scored',
+                      _pill('$count graded',
                           count > 0 ? AppColors.success : AppColors.textMuted),
+                      if (submitted > 0)
+                        _pill('$submitted submitted', AppColors.info),
+                      if (rejected > 0)
+                        _pill('$rejected rejected', AppColors.danger),
                     ],
                   ),
                 ],
@@ -345,6 +354,9 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
   String? _className;
   String? _subjectName;
   DateTime _date = DateTime.now();
+  DateTime _startDate = DateTime.now();
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 7));
+  bool _startNow = true;
   String? _imageBase64;
   bool _saving = false;
 
@@ -405,6 +417,26 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
     if (picked != null) setState(() => _date = picked);
   }
 
+  Future<void> _pickStartDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null) setState(() => _startDate = picked);
+  }
+
+  Future<void> _pickDueDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueDate.isBefore(_startDate) ? _startDate : _dueDate,
+      firstDate: _startDate,
+      lastDate: DateTime.now().add(const Duration(days: 730)),
+    );
+    if (picked != null) setState(() => _dueDate = picked);
+  }
+
   Future<void> _pickImage() async {
     try {
       final picker = ImagePicker();
@@ -458,6 +490,9 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
         maxScore: max,
         image: _imageBase64,
         date: _ymd(_date),
+        startDate: _ymd(_startNow ? DateTime.now() : _startDate),
+        dueDate: _ymd(_dueDate),
+        startMode: _startNow ? 'auto' : 'fixed',
       );
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -471,6 +506,44 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
   void _snack(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Widget _dateField({
+    required String label,
+    required DateTime date,
+    required VoidCallback? onTap,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary)),
+        const SizedBox(height: 6),
+        GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.border),
+              borderRadius: BorderRadius.circular(8),
+              color: onTap == null ? AppColors.primarySoft : null,
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.event, size: 16, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Text(_ymd(date),
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -585,46 +658,35 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Start immediately',
+                                    style: TextStyle(
+                                        fontSize: 12, fontWeight: FontWeight.w700)),
+                                subtitle: const Text(
+                                    'Turn off to choose a fixed start date',
+                                    style: TextStyle(fontSize: 9.5)),
+                                value: _startNow,
+                                onChanged: (v) => setState(() => _startNow = v),
+                              ),
+                              Row(
+                                children: [
                                   Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Text('Date',
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                                color:
-                                                    AppColors.textSecondary)),
-                                        const SizedBox(height: 6),
-                                        GestureDetector(
-                                          onTap: _pickDate,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 12, vertical: 13),
-                                            decoration: BoxDecoration(
-                                              border: Border.all(
-                                                  color: AppColors.border),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                const Icon(Icons.event,
-                                                    size: 16,
-                                                    color: AppColors.primary),
-                                                const SizedBox(width: 8),
-                                                Text(_ymd(_date),
-                                                    style: const TextStyle(
-                                                        fontSize: 12,
-                                                        fontWeight:
-                                                            FontWeight.w700)),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                    child: _dateField(
+                                      label: 'Start date',
+                                      date: _startNow ? DateTime.now() : _startDate,
+                                      onTap: _startNow ? null : _pickStartDate,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _dateField(
+                                      label: 'Due date',
+                                      date: _dueDate,
+                                      onTap: _pickDueDate,
                                     ),
                                   ),
                                 ],
@@ -769,6 +831,131 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
     final name = '${student['student_name'] ?? student['name'] ?? ''}'.trim().toLowerCase();
     final byStudent = _scoresByStudent;
     return byStudent['id:$id'] ?? byStudent['name:$name'];
+  }
+
+  Map<String, dynamic>? _submissionFor(Map<String, dynamic> student) {
+    final id = '${student['school_id'] ?? student['student_id'] ?? ''}'.trim();
+    final name = '${student['student_name'] ?? student['name'] ?? ''}'.trim().toLowerCase();
+    final list = (_detail?['submissions'] as List?) ?? [];
+    for (final raw in list) {
+      final s = Map<String, dynamic>.from(raw as Map);
+      if ('${s['school_id'] ?? ''}'.trim() == id) return s;
+      if ('${s['student_name'] ?? ''}'.trim().toLowerCase() == name) return s;
+    }
+    return null;
+  }
+
+  Future<void> _submissionAction(
+    Map<String, dynamic> student,
+    String action, {
+    String? note,
+    num? score,
+    String? feedback,
+  }) async {
+    final schoolId = '${student['school_id'] ?? student['student_id'] ?? ''}'.trim();
+    try {
+      if (action == 'approve') {
+        await SmartService.approveSubmission(_homeworkId, schoolId, note: note);
+      } else if (action == 'reject') {
+        await SmartService.rejectSubmission(_homeworkId, schoolId, note ?? '');
+      } else if (action == 'check') {
+        await SmartService.checkSubmission(_homeworkId, schoolId);
+      } else if (action == 'grade') {
+        await SmartService.gradeSubmission(
+          _homeworkId,
+          schoolId,
+          score: score ?? 0,
+          feedback: feedback,
+        );
+      }
+      if (!mounted) return;
+      _changed = true;
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _approve(Map<String, dynamic> student) async {
+    await _submissionAction(student, 'approve');
+  }
+
+  Future<void> _reject(Map<String, dynamic> student) async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Reject ${student['student_name'] ?? student['name']}'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Write a note for the parent (required)',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () {
+              if (ctrl.text.trim().isEmpty) return;
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Reject'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _submissionAction(student, 'reject', note: ctrl.text.trim());
+  }
+
+  Future<void> _grade(Map<String, dynamic> student) async {
+    final score = TextEditingController();
+    final feedback = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Grade ${student['student_name'] ?? student['name']}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: score,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(hintText: 'Score out of ${_maxScore.toStringAsFixed(0)}'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: feedback,
+              maxLines: 3,
+              decoration: const InputDecoration(hintText: 'Feedback for the parent'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              final value = double.tryParse(score.text.trim());
+              if (value == null || value < 0 || value > _maxScore) return;
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Save grade'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _submissionAction(
+        student,
+        'grade',
+        score: double.tryParse(score.text.trim()),
+        feedback: feedback.text.trim(),
+      );
+    }
   }
 
   String _gradeFor(double score) {
@@ -1002,6 +1189,18 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        const Text('Submissions',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        const Text('Approve, reject, check and grade the parent submissions.',
+            style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+        const SizedBox(height: 8),
+        if (_students.isEmpty)
+          const EmptyState(
+              icon: Icons.people_outline, message: 'No students in this class')
+        else
+          ..._students.map(_submissionRow),
+        const SizedBox(height: 16),
         const Text('Enter scores',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
@@ -1071,6 +1270,113 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
             );
           }),
       ],
+    );
+  }
+
+  Widget _submissionRow(Map<String, dynamic> student) {
+    final sub = _submissionFor(student);
+    final status = '${sub?['status'] ?? 'assigned'}'.toLowerCase();
+    final note = '${sub?['teacher_note'] ?? ''}'.trim();
+    final feedback = '${sub?['feedback'] ?? ''}'.trim();
+    final late = sub?['is_late'] == true;
+    Color color = AppColors.textMuted;
+    String label = 'Waiting for parent';
+    if (status == 'submitted') { color = AppColors.info; label = 'Submitted'; }
+    if (status == 'approved') { color = AppColors.success; label = 'Approved'; }
+    if (status == 'rejected') { color = AppColors.danger; label = 'Rejected'; }
+    if (status == 'checked') { color = AppColors.success; label = 'Checked'; }
+    if (status == 'graded') { color = AppColors.success; label = 'Graded'; }
+    final score = sub?['score'] == null ? null : _asDouble(sub!['score']);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('${student['student_name'] ?? student['name']}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w700)),
+                ),
+                if (late)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 6),
+                    child: Text('LATE',
+                        style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.danger)),
+                  ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(label,
+                      style: TextStyle(
+                          fontSize: 8.5, fontWeight: FontWeight.w800, color: color)),
+                ),
+              ],
+            ),
+            if (status == 'rejected' && note.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Note: $note',
+                    style: const TextStyle(fontSize: 9.5, color: AppColors.danger)),
+              ),
+            if (status == 'graded')
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${score == null ? '-' : score.toStringAsFixed(0)} / ${_maxScore.toStringAsFixed(0)}'
+                  '${feedback.isEmpty ? '' : ' · $feedback'}',
+                  style: const TextStyle(fontSize: 10, color: AppColors.success),
+                ),
+              ),
+            if (status == 'submitted' || status == 'approved' || status == 'checked')
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                  spacing: 6,
+                  children: [
+                    if (status == 'submitted') ...[
+                      _actionButton('Approve', AppColors.success, () => _approve(student)),
+                      _actionButton('Reject', AppColors.danger, () => _reject(student)),
+                    ],
+                    if (status == 'approved')
+                      _actionButton('Mark checked', AppColors.success,
+                          () => _submissionAction(student, 'check')),
+                    if (status == 'checked')
+                      _actionButton('Add grade', AppColors.primary,
+                          () => _grade(student)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actionButton(String label, Color color, VoidCallback onTap) {
+    return SizedBox(
+      height: 30,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          textStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+        ),
+        child: Text(label),
+      ),
     );
   }
 

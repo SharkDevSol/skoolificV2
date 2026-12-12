@@ -100,6 +100,9 @@ class SmartService {
     required num maxScore,
     String? image,
     required String date,
+    String? startDate,
+    String? dueDate,
+    String? startMode,
   }) async {
     final res = await http
         .post(_uri('/homework'),
@@ -112,10 +115,53 @@ class SmartService {
               'maxScore': maxScore,
               'image': image,
               'date': date,
+              'startDate': startDate,
+              'dueDate': dueDate,
+              'startMode': startMode,
             }))
         .timeout(const Duration(seconds: 40));
     final body = await _ok(res);
     return Map<String, dynamic>.from(body['data'] as Map);
+  }
+
+  static Future<Map<String, dynamic>> approveSubmission(int homeworkId, String schoolId, {String? note}) async {
+    final res = await http.post(
+      _uri('/homework/$homeworkId/submissions/$schoolId/approve'),
+      headers: _headers,
+      body: jsonEncode({'note': note ?? ''}),
+    ).timeout(const Duration(seconds: 30));
+    return _ok(res);
+  }
+
+  static Future<Map<String, dynamic>> rejectSubmission(int homeworkId, String schoolId, String note) async {
+    final res = await http.post(
+      _uri('/homework/$homeworkId/submissions/$schoolId/reject'),
+      headers: _headers,
+      body: jsonEncode({'note': note}),
+    ).timeout(const Duration(seconds: 30));
+    return _ok(res);
+  }
+
+  static Future<Map<String, dynamic>> checkSubmission(int homeworkId, String schoolId) async {
+    final res = await http.post(
+      _uri('/homework/$homeworkId/submissions/$schoolId/check'),
+      headers: _headers,
+    ).timeout(const Duration(seconds: 30));
+    return _ok(res);
+  }
+
+  static Future<Map<String, dynamic>> gradeSubmission(
+    int homeworkId,
+    String schoolId, {
+    required num score,
+    String? feedback,
+  }) async {
+    final res = await http.post(
+      _uri('/homework/$homeworkId/submissions/$schoolId/grade'),
+      headers: _headers,
+      body: jsonEncode({'score': score, 'feedback': feedback ?? ''}),
+    ).timeout(const Duration(seconds: 30));
+    return _ok(res);
   }
 
   static Future<Map<String, dynamic>> saveScore({

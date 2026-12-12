@@ -115,7 +115,10 @@ class _MarksTabState extends State<MarksTab> with SingleTickerProviderStateMixin
   Map<String, List<Mark>> _getByTerm(Ward? selectedWard) {
     final map = <String, List<Mark>>{};
     if (selectedWard == null) return map;
-    final filtered = _marks.where((m) => m.ward == selectedWard.studentName).toList();
+    final target = selectedWard.studentName.trim().toLowerCase();
+    final filtered = _marks
+        .where((m) => m.ward.trim().toLowerCase() == target)
+        .toList();
     for (final m in filtered) {
       map.putIfAbsent(m.term, () => []).add(m);
     }

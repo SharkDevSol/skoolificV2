@@ -171,8 +171,11 @@ const guardianPaymentsHandler = async (req, res) => {
         .filter(invoice => {
           const meta = parseMetadata(invoice.metadata);
           const monthNumber = Number(meta.monthNumber);
-          // Only include invoices for unlocked months (current month and earlier)
-          return Number.isFinite(monthNumber) && monthNumber <= currentEthiopianMonth;
+          // Show every paid invoice, including months that are still locked.
+          // Unpaid invoices are only shown once their month is unlocked.
+          const isPaidInvoice = String(invoice.status || '').toUpperCase() === 'PAID';
+          return isPaidInvoice ||
+            (Number.isFinite(monthNumber) && monthNumber <= currentEthiopianMonth);
         })
         .map(invoice => {
         const meta = parseMetadata(invoice.metadata);
