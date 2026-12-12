@@ -254,6 +254,44 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> guardianHomework(String username) async {
+    final res = await get(
+      Uri.parse('${ApiConstants.baseUrl}/api/guardian-homework/${_seg(username)}'),
+      headers: _headers(),
+    );
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body);
+      if (body is Map<String, dynamic>) return body;
+      if (body is Map) return Map<String, dynamic>.from(body);
+      return {};
+    }
+    throw ApiException('Failed to load homework');
+  }
+
+  Future<Map<String, dynamic>> submitHomework({
+    required String username,
+    required int homeworkId,
+    required String schoolId,
+    required String studentName,
+  }) async {
+    final res = await http.post(
+      Uri.parse(
+          '${ApiConstants.baseUrl}/api/guardian-homework/${_seg(username)}/$homeworkId/submit'),
+      headers: _headers(),
+      body: jsonEncode({
+        'schoolId': schoolId,
+        'studentName': studentName,
+      }),
+    );
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      final body = jsonDecode(res.body);
+      if (body is Map<String, dynamic>) return body;
+      if (body is Map) return Map<String, dynamic>.from(body);
+      return {};
+    }
+    throw ApiException('Failed to submit homework');
+  }
+
   Future<GuardianPaymentsResponse> guardianPayments(String username) async {
     try {
       final res = await get(

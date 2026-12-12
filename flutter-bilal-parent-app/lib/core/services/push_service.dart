@@ -183,6 +183,9 @@ class PushService {
       case 'payments':
         AppShell.switchTab?.call(2);
         break;
+      case 'homework':
+        AppShell.openHomework?.call();
+        break;
       case 'message':
       case 'messages':
       case 'chat':
