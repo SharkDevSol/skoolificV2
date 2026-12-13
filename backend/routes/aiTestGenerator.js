@@ -16,6 +16,28 @@ const numMarks = (v, fallback = 0) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
+// AI test tables can live in the branch database or in the master database
+// (older IQRA tests were saved in the master DB). Return the pool that owns
+// the table so the list and the test player use the same source.
+async function findTestTablePool(schemaName, tableName) {
+  const branch = await db.query(
+    `SELECT EXISTS (SELECT 1 FROM information_schema.tables
+      WHERE table_schema = $1 AND table_name = $2)`,
+    [schemaName, tableName]
+  );
+  if (branch.rows[0]?.exists) return db;
+  const master = db.masterPool;
+  if (master) {
+    const found = await master.query(
+      `SELECT EXISTS (SELECT 1 FROM information_schema.tables
+        WHERE table_schema = $1 AND table_name = $2)`,
+      [schemaName, tableName]
+    );
+    if (found.rows[0]?.exists) return master;
+  }
+  return null;
+}
+
 
 // ─── Auto Migration: Create published_ai_tests table + update student_exams ───
 const runAiTestMigration = async () => {
@@ -1114,13 +1136,13 @@ router.get('/get-test', async (req, res) => {
     const schemaName = `test_${subject.toLowerCase().replace(/[\s\-\.]+/g, '_')}_schema`;
     const tableName = `${className.toLowerCase()}_term${termNumber}_${componentName.toLowerCase().replace(/[\s\-\.]+/g, '_')}`;
 
-    // Check if table exists
-    const exists = await db.query(`SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='${schemaName}' AND table_name='${tableName}')`);
-    if (!exists.rows[0].exists) {
+    // The test may be in the branch DB or in the master DB.
+    const testPool = await findTestTablePool(schemaName, tableName);
+    if (!testPool) {
       return res.status(404).json({ error: 'Test not found' });
     }
 
-    const result = await db.query(`SELECT id, question_data, question_type, marks, time_limit, language FROM "${schemaName}"."${tableName}" ORDER BY id`);
+    const result = await testPool.query(`SELECT id, question_data, question_type, marks, time_limit, language FROM "${schemaName}"."${tableName}" ORDER BY id`);
     const questions = result.rows.map(r => {
       const data = decodeDeep(r.question_data || {});
       const q = {
@@ -1161,11 +1183,8 @@ router.get('/test-results', async (req, res) => {
     const safeSchema = String(schemaName).replace(/[^a-z0-9_]/g, '');
     const safeTable = String(tableName).replace(/[^a-z0-9_]/g, '');
 
-    const exists = await db.query(
-      `SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2)`,
-      [safeSchema, safeTable]
-    );
-    const testExists = !!exists.rows[0].exists;
+    const testPool = await findTestTablePool(safeSchema, safeTable);
+    const testExists = !!testPool;
 
     let published = null;
     if (testExists) {
