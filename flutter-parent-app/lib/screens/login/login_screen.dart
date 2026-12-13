@@ -557,24 +557,34 @@ class _WhiteLogoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final diameter = width < 380 ? 92.0 : 104.0;
-    return Container(
+    return SizedBox(
       width: diameter,
       height: diameter,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: diameter * 0.78,
+            height: diameter * 0.78,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.18),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+          ),
+          Image.asset(
+            'assets/images/skoolific.png',
+            width: diameter * 0.94,
+            height: diameter * 0.94,
+            fit: BoxFit.contain,
           ),
         ],
-      ),
-      child: Image.asset(
-        'assets/images/skoolific.png',
-        fit: BoxFit.contain,
       ),
     );
   }

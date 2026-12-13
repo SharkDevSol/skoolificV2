@@ -515,6 +515,7 @@ app.use('/api/machine-webhook', machineWebhookRoutes);
 app.use('/api/usb-attendance', require('./routes/usbAttendanceImport'));
 app.use('/api/settings', settingsRoutes);
 app.use('/api/academic/student-attendance', academicStudentAttendanceRoutes);
+app.use('/api/permissions', require('./routes/permissionRoutes')); // Parent/Staff attendance permission requests
 app.use('/api/tasks', taskStatusRoutes);
 app.use('/api/device-users', deviceUserManagementRoutes); // Device user persistence management
 app.use('/api/v2/branches', branchRoutes); // Multi-branch architecture routes

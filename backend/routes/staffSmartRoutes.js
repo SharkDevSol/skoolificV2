@@ -20,6 +20,41 @@ function ymd(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+async function notifyClassTeacher(db, className, title, body, data) {
+  try {
+    let rows = [];
+    try {
+      const r = await db.query(
+        `SELECT COALESCE(su.username, ct.teacher_name) AS username
+           FROM school_schema_points.class_teachers ct
+           LEFT JOIN staff_users su ON su.global_staff_id = ct.global_staff_id
+          WHERE LOWER(TRIM(ct.assigned_class)) = LOWER(TRIM($1))
+            AND (ct.is_active = TRUE OR ct.is_active IS NULL)`,
+        [className]
+      );
+      rows = r.rows;
+    } catch (_) {
+      const r = await db.query(
+        `SELECT teacher_name AS username
+           FROM school_schema_points.class_teachers
+          WHERE LOWER(TRIM(assigned_class)) = LOWER(TRIM($1))
+            AND (is_active = TRUE OR is_active IS NULL)`,
+        [className]
+      ).catch(() => ({ rows: [] }));
+      rows = r.rows;
+    }
+    const usernames = [...new Set(rows.map((r) => String(r.username || '').trim()).filter(Boolean))];
+    if (!usernames.length) return;
+    const svc = require('../services/PushNotificationService');
+    await svc.initialize().catch(() => {});
+    await Promise.all(usernames.map((u) =>
+      svc.sendToUser(u, 'staff', { title, body, data }).catch(() => {})
+    ));
+  } catch (e) {
+    console.warn('Staff homework push skipped:', e.message);
+  }
+}
+
 function normStatus(v) {
   const s = String(v || '').trim().toUpperCase();
   if (!s) return null;
@@ -1368,6 +1403,18 @@ guardianHomeworkRouter.post('/:guardianUsername/:homeworkId/submit', authenticat
        RETURNING *`,
       [homeworkId, schoolId, ward.student_name, guardianUsername, isLate]
     );
+    notifyClassTeacher(
+      db,
+      homework.class_name,
+      'Homework submitted',
+      `${ward.student_name} submitted ${homework.subject_name}: ${homework.title}`,
+      {
+        type: 'homework_submitted',
+        screen: 'homework',
+        homeworkId: String(homeworkId),
+        studentName: ward.student_name,
+      }
+    ).catch(() => {});
     res.json({ success: true, data: result.rows[0], isLate });
   } catch (error) {
     console.error('Homework submit error:', error);
@@ -1519,6 +1566,18 @@ router.post('/homework/:homeworkId/submissions/:schoolId/complete', authenticate
        RETURNING *`,
       [homeworkId, schoolId, student.student_name, student.guardian_username || null]
     );
+    notifyClassTeacher(
+      db,
+      homework.class_name,
+      'Homework marked complete',
+      `${student.student_name} was marked complete for ${homework.subject_name}: ${homework.title}`,
+      {
+        type: 'homework_completed',
+        screen: 'homework',
+        homeworkId: String(homeworkId),
+        studentName: student.student_name,
+      }
+    ).catch(() => {});
     res.json({ success: true, data: result.rows[0] });
   } catch (error) {
     console.error('Homework complete-by-teacher error:', error);

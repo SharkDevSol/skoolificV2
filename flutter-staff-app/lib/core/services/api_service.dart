@@ -314,6 +314,49 @@ class ApiService {
     }
   }
 
+  Future<List<Map<String, dynamic>>> getPermissionRequests(String teacherName) async {
+    try {
+      final res = await http.get(
+        _u('/api/permissions/requests?teacherName=${Uri.encodeQueryComponent(teacherName)}'),
+        headers: _headers,
+      ).timeout(const Duration(seconds: 15));
+      if (_ok(res)) {
+        final d = _safeJson(res.body);
+        final data = d is Map ? d['data'] : null;
+        if (data is List) {
+          return data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<bool> approvePermission(int requestId, String teacherName) async {
+    try {
+      final res = await http.post(
+        _u('/api/permissions/$requestId/approve'),
+        headers: _headers,
+        body: jsonEncode({'teacherName': teacherName}),
+      ).timeout(const Duration(seconds: 20));
+      return _ok(res);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> rejectPermission(int requestId, String teacherName) async {
+    try {
+      final res = await http.post(
+        _u('/api/permissions/$requestId/reject'),
+        headers: _headers,
+        body: jsonEncode({'teacherName': teacherName}),
+      ).timeout(const Duration(seconds: 20));
+      return _ok(res);
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<List<String>> getSchoolDays() async {
     try {
       final res = await http.get(_u(ApiConstants.schoolDays), headers: _headers).timeout(const Duration(seconds: 10));

@@ -30,6 +30,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
   int _view = 0;
   bool _loaded = false;
   bool _loading = false;
+  int _loadSeq = 0;
   String? _error;
 
   Map<String, dynamic>? _summary;
@@ -40,6 +41,8 @@ class _ExpensesTabState extends State<ExpensesTab> {
   DateTime? _from;
   DateTime? _to;
   String _category = '';
+  String _analysisKind = 'ALL';
+  final _analysisQuery = TextEditingController();
 
   @override
   void initState() {
@@ -59,6 +62,12 @@ class _ExpensesTabState extends State<ExpensesTab> {
     }
   }
 
+  @override
+  void dispose() {
+    _analysisQuery.dispose();
+    super.dispose();
+  }
+
   String? get _fromStr =>
       _from == null ? null : _from!.toIso8601String().substring(0, 10);
   String? get _toStr =>
@@ -71,7 +80,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
   }
 
   Future<void> _load() async {
-    if (_loading) return;
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -81,6 +90,9 @@ class _ExpensesTabState extends State<ExpensesTab> {
       ...base,
       if (_fromStr != null) 'from': _fromStr!,
       if (_toStr != null) 'to': _toStr!,
+      if (_view == 4) 'kind': _analysisKind,
+      if (_view == 4 && _analysisQuery.text.trim().isNotEmpty)
+        'q': _analysisQuery.text.trim(),
     };
     final entryParams = <String, String>{
       ...base,
@@ -97,7 +109,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
       Api.getJson('/expenses/credits', params: base),
       Api.getJson('/expenses/categories', params: base),
     ]);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
 
     final summary = results[0].data;
     final entries = results[1].data;
@@ -164,7 +176,10 @@ class _ExpensesTabState extends State<ExpensesTab> {
           options: _tabs,
           value: _view,
           onChanged: (i) {
-            setState(() => _view = i);
+            setState(() {
+              _view = i;
+              _category = '';
+            });
             _load();
           },
         ),
@@ -191,6 +206,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
     final negative = balance < 0;
     final byCategory = mapList(s['byCategory']);
     final recent = mapList(s['recent']);
+    final unpaidEntries = mapList(s['unpaidEntries']);
     final maxCat = byCategory.fold<num>(
       1,
       (m, x) => toNum(x['total']) > m ? toNum(x['total']) : m,
@@ -200,22 +216,34 @@ class _ExpensesTabState extends State<ExpensesTab> {
         label: 'Current balance',
         value: birr(balance),
         sub: negative
-            ? 'Negative balance — expenses and credits are more than income'
-            : 'Income minus expenses, credit taken and credit given',
+            ? 'Negative balance — paid expenses and credits are more than paid income'
+            : 'Paid income minus paid expenses, credit taken and credit given',
       ),
       StatGrid(
         children: [
           StatCard(
-            label: 'Income',
-            value: birr(s['income']),
+            label: 'Income received',
+            value: birr(s['incomePaid']),
             valueColor: c.green,
-            sub: _rangeLabel(),
+            sub: 'Total ${birr(s['income'])} · unpaid ${birr(s['incomeUnpaid'])}',
           ),
           StatCard(
-            label: 'Expenses',
-            value: birr(s['expenses']),
+            label: 'Expenses paid',
+            value: birr(s['expensesPaid']),
             valueColor: c.red,
-            sub: _rangeLabel(),
+            sub: 'Total ${birr(s['expenses'])} · unpaid ${birr(s['expensesUnpaid'])}',
+          ),
+          StatCard(
+            label: 'Income not received',
+            value: birr(s['incomeUnpaid']),
+            valueColor: c.amber,
+            sub: 'Still to be collected',
+          ),
+          StatCard(
+            label: 'Expenses not paid',
+            value: birr(s['expensesUnpaid']),
+            valueColor: c.red,
+            sub: 'Remember to pay these',
           ),
           StatCard(
             label: 'Credit taken (unpaid)',
@@ -236,8 +264,10 @@ class _ExpensesTabState extends State<ExpensesTab> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const CardTitle('Balance breakdown'),
-            KV('Income', '+${birr(s['income'])}', color: c.green),
-            KV('Expenses', '-${birr(s['expenses'])}', color: c.red),
+            KV('Income received', '+${birr(s['incomePaid'])}', color: c.green),
+            KV('Income not received', birr(s['incomeUnpaid']), color: c.amber),
+            KV('Expenses paid', '-${birr(s['expensesPaid'])}', color: c.red),
+            KV('Expenses not paid', birr(s['expensesUnpaid']), color: c.red),
             KV('Credit taken', '+${birr(s['creditTaken'])}', color: c.amber),
             KV('Credit given', '-${birr(s['creditGiven'])}', color: c.blue),
             KV('Credit repayments paid', '-${birr(s['creditRepaidTaken'])}'),
@@ -248,9 +278,94 @@ class _ExpensesTabState extends State<ExpensesTab> {
               birr(balance),
               color: negative ? c.red : c.green,
             ),
+            const SizedBox(height: 4),
+            Text(
+              'Only paid / received money changes the balance. Unpaid amounts are reminders.',
+              style: TextStyle(fontSize: 10.5, color: c.muted),
+            ),
           ],
         ),
       ),
+      if (unpaidEntries.isNotEmpty) ...[
+        SectionTitle('Unpaid reminders', trailing: '${unpaidEntries.length}'),
+        CardBox(
+          child: Column(
+            children: [
+              for (final e in unpaidEntries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: (e['entry_type'] == 'income' ? c.amber : c.red)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Icon(
+                          e['entry_type'] == 'income'
+                              ? Icons.call_received_rounded
+                              : Icons.call_made_rounded,
+                          size: 16,
+                          color: e['entry_type'] == 'income' ? c.amber : c.red,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${e['category']} · ${e['entry_type'] == 'income' ? 'Income' : 'Expense'}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.text,
+                              ),
+                            ),
+                            Text(
+                              '${EthiopianDate.formatLong(e['entry_date'])}'
+                              '${(e['note'] ?? '').toString().isEmpty ? '' : ' · ${e['note']}'}',
+                              style: TextStyle(fontSize: 9.5, color: c.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            birr(e['unpaid']),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: c.red,
+                            ),
+                          ),
+                          Text(
+                            'unpaid',
+                            style: TextStyle(fontSize: 9, color: c.muted),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        tooltip: e['entry_type'] == 'income'
+                            ? 'Receive payment'
+                            : 'Pay now',
+                        onPressed: () => _entryPaymentDialog(e),
+                        icon: Icon(Icons.payments_rounded,
+                            size: 18, color: c.primary),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
       SectionTitle('Spending by category', trailing: _rangeLabel()),
       if (byCategory.isEmpty)
         CardBox(child: const EmptyBox('No income or expenses in this period'))
@@ -341,10 +456,6 @@ class _ExpensesTabState extends State<ExpensesTab> {
     final isIncome = kind == 'income';
     final title = isIncome ? 'Income' : 'Expenses';
     final cats = _categories[kind] ?? [];
-    final max = _entries.fold<num>(
-      1,
-      (m, e) => toNum(e['amount']) > m ? toNum(e['amount']) : m,
-    );
     final total = _entries.fold<num>(0, (s, e) => s + toNum(e['amount']));
     return [
       Row(
@@ -415,7 +526,8 @@ class _ExpensesTabState extends State<ExpensesTab> {
         ),
       SectionTitle(
         title,
-        trailing: '${_entries.length} entries · ${birr(total)}',
+        trailing:
+            '${_entries.length} entries · ${birr(total)}',
       ),
       if (_entries.isEmpty)
         CardBox(child: EmptyBox('No $title recorded yet'))
@@ -448,13 +560,29 @@ class _ExpensesTabState extends State<ExpensesTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '${e['category'] ?? ''}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: c.text,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '${e['category'] ?? ''}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.text,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Pill(
+                                '${e['status'] ?? 'paid'}'.toUpperCase(),
+                                fontSize: 8.5,
+                                color: e['status'] == 'paid'
+                                    ? c.green
+                                    : e['status'] == 'partial'
+                                        ? c.amber
+                                        : c.red,
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -466,7 +594,7 @@ class _ExpensesTabState extends State<ExpensesTab> {
                       ),
                     ),
                     Text(
-                      '${isIncome ? '+' : '-'}${birr(e['amount'])}',
+                      birr(e['amount']),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -488,10 +616,35 @@ class _ExpensesTabState extends State<ExpensesTab> {
                     style: TextStyle(fontSize: 11.5, color: c.muted),
                   ),
                 ],
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${isIncome ? 'Received' : 'Paid'} ${birr(e['paid'])}'
+                        ' · ${isIncome ? 'Not received' : 'Unpaid'} ${birr(e['unpaid'])}',
+                        style: TextStyle(fontSize: 10.5, color: c.muted),
+                      ),
+                    ),
+                    if (toNum(e['unpaid']) > 0)
+                      TextButton.icon(
+                        onPressed: () => _entryPaymentDialog(e),
+                        icon: Icon(
+                          isIncome
+                              ? Icons.call_received_rounded
+                              : Icons.payments_rounded,
+                          size: 15,
+                        ),
+                        label: Text(isIncome ? 'Receive' : 'Pay'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
                 BarTrack(
-                  value: toNum(e['amount']).toDouble() / max.toDouble(),
-                  color: isIncome ? c.green : c.red,
+                  value: toNum(e['amount']) <= 0
+                      ? 0
+                      : (toNum(e['paid']) / toNum(e['amount'])).toDouble(),
+                  color: toNum(e['unpaid']) > 0 ? c.amber : c.green,
                   height: 6,
                 ),
               ],
@@ -673,12 +826,73 @@ class _ExpensesTabState extends State<ExpensesTab> {
     final s = _summary ?? {};
     final rows = mapList(s['byCategory']);
     final months = mapList(s['byMonth']);
-    final incomeRows = rows.where((r) => r['entry_type'] == 'income').toList();
-    final expenseRows = rows.where((r) => r['entry_type'] == 'expense').toList();
+    final showIncome = _analysisKind != 'expense';
+    final showExpense = _analysisKind != 'income';
+
+    List<Map<String, dynamic>> merged(String kind) {
+      final byName = <String, Map<String, dynamic>>{};
+      for (final r in rows.where((r) => r['entry_type'] == kind)) {
+        byName['${r['category']}'] = Map<String, dynamic>.from(r);
+      }
+      final list = <Map<String, dynamic>>[];
+      for (final cat in _categories[kind] ?? <String>[]) {
+        final existing = byName.remove(cat);
+        list.add(existing ??
+            {
+              'category': cat,
+              'entry_type': kind,
+              'total': 0,
+              'paid': 0,
+              'unpaid': 0,
+            });
+      }
+      list.addAll(byName.values);
+      list.sort((a, b) => toNum(b['total']).compareTo(toNum(a['total'])));
+      return list;
+    }
+
+    final incomeRows = merged('income');
+    final expenseRows = merged('expense');
+
     return [
       CardBox(
         child: Column(
           children: [
+            Segmented(
+              options: const ['All', 'Income', 'Expenses'],
+              value: _analysisKind == 'income'
+                  ? 1
+                  : _analysisKind == 'expense'
+                      ? 2
+                      : 0,
+              onChanged: (i) {
+                setState(() {
+                  _analysisKind = i == 1
+                      ? 'income'
+                      : i == 2
+                          ? 'expense'
+                          : 'ALL';
+                });
+                _load();
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _analysisQuery,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _load(),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Search category or note',
+                prefixIcon: const Icon(Icons.search, size: 18),
+                suffixIcon: IconButton(
+                  tooltip: 'Search',
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  onPressed: _load,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -704,58 +918,73 @@ class _ExpensesTabState extends State<ExpensesTab> {
                 ],
               ],
             ),
-            const SizedBox(height: 8),
-            KV('Balance for this period', birr(s['balance']),
-                color: toNum(s['balance']) < 0 ? c.red : c.green),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: KV('Balance for this period', birr(s['balance']),
+                      color: toNum(s['balance']) < 0 ? c.red : c.green),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            KV('Total income', birr(s['income']), color: c.green),
+            KV('Income received', birr(s['incomePaid']), color: c.green),
+            KV('Income unpaid', birr(s['incomeUnpaid']), color: c.amber),
+            KV('Total expenses', birr(s['expenses']), color: c.red),
+            KV('Expenses paid', birr(s['expensesPaid']), color: c.red),
+            KV('Expenses unpaid', birr(s['expensesUnpaid']), color: c.amber),
           ],
         ),
       ),
-      SectionTitle('Income by category'),
-      CardBox(
-        child: incomeRows.isEmpty
-            ? const EmptyBox('No income in this period')
-            : DataTableX(
-                headers: const ['Category', 'Amount', 'Share'],
-                rows: [
-                  for (final r in incomeRows)
-                    [
-                      cellText(r['category']),
-                      cellText(birr(r['total']), bold: true, color: c.green),
-                      cellText(
-                        toNum(s['income']) <= 0
-                            ? '0%'
-                            : '${(toNum(r['total']) / toNum(s['income']) * 100).toStringAsFixed(1)}%',
-                      ),
-                    ],
+      if (showIncome) ...[
+        SectionTitle('Income by category',
+            trailing: '${incomeRows.length} categories'),
+        CardBox(
+          child: DataTableX(
+            headers: const ['Category', 'Total', 'Received', 'Unpaid', 'Share'],
+            rows: [
+              for (final r in incomeRows)
+                [
+                  cellText(r['category']),
+                  cellText(birr(r['total']), bold: true, color: c.green),
+                  cellText(birr(r['paid']), color: c.green),
+                  cellText(birr(r['unpaid']),
+                      color: toNum(r['unpaid']) > 0 ? c.amber : c.muted),
+                  cellText(
+                    toNum(s['income']) <= 0
+                        ? '0%'
+                        : '${(toNum(r['total']) / toNum(s['income']) * 100).toStringAsFixed(1)}%',
+                  ),
                 ],
-                footer: [
-                  KV('Total income', birr(s['income']), color: c.green),
+            ],
+          ),
+        ),
+      ],
+      if (showExpense) ...[
+        SectionTitle('Expenses by category',
+            trailing: '${expenseRows.length} categories'),
+        CardBox(
+          child: DataTableX(
+            headers: const ['Category', 'Total', 'Paid', 'Unpaid', 'Share'],
+            rows: [
+              for (final r in expenseRows)
+                [
+                  cellText(r['category']),
+                  cellText(birr(r['total']), bold: true, color: c.red),
+                  cellText(birr(r['paid']), color: c.red),
+                  cellText(birr(r['unpaid']),
+                      color: toNum(r['unpaid']) > 0 ? c.amber : c.muted),
+                  cellText(
+                    toNum(s['expenses']) <= 0
+                        ? '0%'
+                        : '${(toNum(r['total']) / toNum(s['expenses']) * 100).toStringAsFixed(1)}%',
+                  ),
                 ],
-              ),
-      ),
-      SectionTitle('Expenses by category'),
-      CardBox(
-        child: expenseRows.isEmpty
-            ? const EmptyBox('No expenses in this period')
-            : DataTableX(
-                headers: const ['Category', 'Amount', 'Share'],
-                rows: [
-                  for (final r in expenseRows)
-                    [
-                      cellText(r['category']),
-                      cellText(birr(r['total']), bold: true, color: c.red),
-                      cellText(
-                        toNum(s['expenses']) <= 0
-                            ? '0%'
-                            : '${(toNum(r['total']) / toNum(s['expenses']) * 100).toStringAsFixed(1)}%',
-                      ),
-                    ],
-                ],
-                footer: [
-                  KV('Total expenses', birr(s['expenses']), color: c.red),
-                ],
-              ),
-      ),
+            ],
+          ),
+        ),
+      ],
       SectionTitle('Monthly trend (Ethiopian)'),
       CardBox(
         child: months.isEmpty
@@ -839,12 +1068,15 @@ class _ExpensesTabState extends State<ExpensesTab> {
 
   Future<void> _entryDialog(String kind) async {
     final isIncome = kind == 'income';
-    final amountCtrl = TextEditingController();
+    final totalCtrl = TextEditingController();
+    final paidCtrl = TextEditingController();
+    final unpaidCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
     var cats = List<String>.from(_categories[kind] ?? []);
     String? category = cats.isNotEmpty ? cats.first : null;
     var date = DateTime.now();
     var saving = false;
+    final amountLabel = isIncome ? 'Received now' : 'Paid now';
 
     await showDialog<void>(
       context: context,
@@ -852,13 +1084,18 @@ class _ExpensesTabState extends State<ExpensesTab> {
         return StatefulBuilder(
           builder: (ctx, setLocal) {
             Future<void> save() async {
-              final amount = num.tryParse(amountCtrl.text.trim());
+              final total = num.tryParse(totalCtrl.text.trim());
+              final paid = num.tryParse(paidCtrl.text.trim());
+              final unpaid = num.tryParse(unpaidCtrl.text.trim());
               if (category == null || category!.trim().isEmpty) {
                 _snack(ctx, 'Choose or create a category');
                 return;
               }
-              if (amount == null || amount <= 0) {
-                _snack(ctx, 'Enter an amount greater than zero');
+              if ((total == null || total <= 0) &&
+                  (paid == null || paid <= 0) &&
+                  (unpaid == null || unpaid <= 0)) {
+                _snack(ctx,
+                    'Enter a total, a paid amount or an unpaid amount');
                 return;
               }
               setLocal(() => saving = true);
@@ -866,7 +1103,9 @@ class _ExpensesTabState extends State<ExpensesTab> {
                 'branchCode': widget.branch,
                 'kind': kind,
                 'category': category,
-                'amount': amount,
+                if (total != null) 'totalAmount': total,
+                if (paid != null) 'paidAmount': paid,
+                if (unpaid != null) 'unpaidAmount': unpaid,
                 'note': noteCtrl.text.trim(),
                 'date': date.toIso8601String().substring(0, 10),
               });
@@ -919,11 +1158,51 @@ class _ExpensesTabState extends State<ExpensesTab> {
                       ),
                       const SizedBox(height: 10),
                       TextField(
-                        controller: amountCtrl,
+                        controller: totalCtrl,
                         keyboardType:
                             const TextInputType.numberWithOptions(decimal: true),
-                        decoration:
-                            const InputDecoration(labelText: 'Amount (Birr)'),
+                        decoration: const InputDecoration(
+                          labelText: 'Total amount (optional)',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: paidCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(
+                                  decimal: true),
+                              decoration: InputDecoration(
+                                labelText: isIncome
+                                    ? 'Received now (optional)'
+                                    : 'Paid now (optional)',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: unpaidCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(
+                                  decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'Unpaid (optional)',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Fill total, or $amountLabel, or unpaid — you do not need all three. Only paid / received money changes the balance.',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            color: AppColors.of(ctx).muted,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 10),
                       InkWell(
@@ -974,6 +1253,126 @@ class _ExpensesTabState extends State<ExpensesTab> {
                               strokeWidth: 2, color: Colors.white),
                         )
                       : const Text('Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    if (mounted) {
+      setState(() => _category = '');
+      _load();
+    }
+  }
+
+  Future<void> _entryPaymentDialog(Map<String, dynamic> entry) async {
+    final isIncome = entry['entry_type'] == 'income';
+    final amountCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    var date = DateTime.now();
+    var saving = false;
+    final unpaid = toNum(entry['unpaid']);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            Future<void> save() async {
+              final amount = num.tryParse(amountCtrl.text.trim());
+              if (amount == null || amount <= 0) {
+                _snack(ctx, 'Enter an amount greater than zero');
+                return;
+              }
+              setLocal(() => saving = true);
+              final res = await Api.postJson(
+                '/expenses/entries/${entry['id']}/payments',
+                {
+                  'amount': amount,
+                  'date': date.toIso8601String().substring(0, 10),
+                  'note': noteCtrl.text.trim(),
+                },
+              );
+              if (!ctx.mounted) return;
+              if (!res.ok) {
+                setLocal(() => saving = false);
+                _snack(ctx, res.errorMessage ?? 'Could not save payment');
+                return;
+              }
+              Navigator.of(ctx).pop();
+            }
+
+            return AlertDialog(
+              title: Text(isIncome ? 'Receive payment' : 'Pay expense'),
+              content: SizedBox(
+                width: 360,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      KV('Entry total', birr(entry['amount'])),
+                      KV(isIncome ? 'Already received' : 'Already paid',
+                          birr(entry['paid']), color: AppColors.of(ctx).green),
+                      KV('Remaining unpaid', birr(unpaid),
+                          color: AppColors.of(ctx).red),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: amountCtrl,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Amount to pay now (Birr)',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      InkWell(
+                        onTap: () async {
+                          final picked = await showEthiopianDatePicker(
+                            ctx,
+                            initialDate: date,
+                          );
+                          if (picked != null) setLocal(() => date = picked);
+                        },
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Payment date (Ethiopian)',
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.calendar_month_rounded, size: 18),
+                              const SizedBox(width: 8),
+                              Text(EthiopianDate.formatLong(date)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: noteCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Note (optional)',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: saving ? null : save,
+                  child: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Save payment'),
                 ),
               ],
             );

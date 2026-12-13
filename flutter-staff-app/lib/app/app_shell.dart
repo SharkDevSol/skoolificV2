@@ -24,6 +24,7 @@ import '../screens/settings/settings_tab.dart';
 import '../screens/notifications/notifications_tab.dart';
 import '../screens/smart_report/smart_report_screen.dart';
 import '../screens/homework/homework_tab.dart';
+import '../screens/permissions/permissions_tab.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -34,6 +35,8 @@ class AppShell extends StatefulWidget {
   static void Function()? openDiscipline;
   static void Function()? openEvalBook;
   static void Function()? openProfile;
+  static void Function()? openPermission;
+  static void Function()? openHomework;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -79,6 +82,14 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
 
     AppShell.openProfile = () {
       if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const Scaffold(body: SafeArea(child: ProfileTab()))));
+    };
+
+    AppShell.openPermission = () {
+      if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const PermissionsTab()));
+    };
+
+    AppShell.openHomework = () {
+      if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const HomeworkTab()));
     };
 
     _tabController.addListener(() {
@@ -141,6 +152,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     AppShell.openDiscipline = null;
     AppShell.openEvalBook = null;
     AppShell.openProfile = null;
+    AppShell.openPermission = null;
+    AppShell.openHomework = null;
     _tabController.dispose();
     super.dispose();
   }
@@ -546,6 +559,7 @@ class _ExpandableMenu extends StatelessWidget {
             children: [
               _MenuTile(tr(context, 'smart_report'), Icons.insights, Colors.indigo, () => _nav(context, const SmartReportScreen())),
               _MenuTile(tr(context, 'homework'), Icons.menu_book_rounded, Colors.deepOrange, () => _nav(context, const HomeworkTab())),
+              _MenuTile(tr(context, 'permission_requests'), Icons.event_available_rounded, AppColors.warning, () => _nav(context, const PermissionsTab())),
               _MenuTile(tr(context, 'messages'), Icons.chat_bubble_outline, AppColors.info, () => _nav(context, const MessagesTab())),
               _MenuTile(tr(context, 'eval_book'), Icons.menu_book_outlined, Colors.teal, () => _nav(context, const EvalBookTab())),
               _MenuTile(tr(context, 'discipline'), Icons.gavel_outlined, Colors.deepPurple, () => _nav(context, const DisciplineTab())),

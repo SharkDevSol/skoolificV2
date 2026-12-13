@@ -164,6 +164,17 @@ class PushService {
       case 'chat':
         AppShell.openMessages?.call();
         break;
+      case 'permission':
+      case 'permission_request':
+      case 'permissions':
+        AppShell.openPermission?.call();
+        break;
+      case 'homework':
+      case 'homework_submitted':
+      case 'homework_completed':
+      case 'homework_graded':
+        AppShell.openHomework?.call();
+        break;
       case 'faults':
       case 'discipline':
         AppShell.openDiscipline?.call();

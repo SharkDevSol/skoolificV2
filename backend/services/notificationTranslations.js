@@ -183,6 +183,12 @@ const translations = {
     am: (sender) => `አዲስ መልእክት ከ ${sender}`,
     ar: (sender) => `رسالة جديدة من ${sender}`,
   },
+  chat_body: {
+    en: (sender, text) => text || `${sender} sent a message.`,
+    so: (sender, text) => text || `${sender} farriin ayuu soo diray.`,
+    am: (sender, text) => text || `${sender} መልእክት ልኳል።`,
+    ar: (sender, text) => text || `${sender} أرسل رسالة.`,
+  },
   chat_attachment_body: {
     en: 'Sent an attachment',
     so: 'Fayl / Sawir ayaa loo soo diray',
@@ -262,6 +268,32 @@ const translations = {
       `${student} በ ${subject} ${score}/${max} አግኝቷል። ${feedback}`,
     ar: (student, subject, score, max, feedback) =>
       `حصل ${student} على ${score}/${max} في ${subject}. ${feedback}`,
+  },
+
+  // ---- PERMISSION REQUESTS ----
+  permission_approved_title: {
+    en: 'Permission Approved',
+    so: 'Fasax Loo Ogolaaday',
+    am: 'ፈቃድ ተቀባይነት አግኝቷል',
+    ar: 'تمت الموافقة على الإذن',
+  },
+  permission_approved_body: {
+    en: (student, days) => `${student}: permission approved for ${days}.`,
+    so: (student, days) => `${student}: fasax loo ogolaaday ${days}.`,
+    am: (student, days) => `${student}፡ ፈቃድ ተቀባይነት አግኝቷል ለ ${days}።`,
+    ar: (student, days) => `${student}: تمت الموافقة على الإذن لـ ${days}.`,
+  },
+  permission_rejected_title: {
+    en: 'Permission Rejected',
+    so: 'Fasax La Diiday',
+    am: 'ፈቃድ ውድቅ ተደርጓል',
+    ar: 'تم رفض الإذن',
+  },
+  permission_rejected_body: {
+    en: (student, days) => `${student}: permission was rejected for ${days}. No permission was recorded.`,
+    so: (student, days) => `${student}: fasaxa waa la diiday ${days}. Fasax lama qorin.`,
+    am: (student, days) => `${student}፡ ፈቃዱ ውድቅ ተደርጓል ለ ${days}። ፈቃድ አልተመዘገበም።`,
+    ar: (student, days) => `${student}: تم رفض الإذن لـ ${days}. لم يتم تسجيل أي إذن.`,
   },
 
   // ---- EVALUATION BOOK ----

@@ -371,6 +371,56 @@ router.post('/conversations/:id/messages', upload.array('attachments', 5), async
 
     await client.query('COMMIT');
 
+    // Best-effort push to the other participants of this conversation.
+    try {
+      const parts = await pool.query(
+        `SELECT user_id, user_type, user_name FROM conversation_participants
+          WHERE conversation_id = $1 AND user_id <> $2`,
+        [id, String(senderId || '')]
+      );
+      const preview = (messageText || (files.length ? 'Sent an attachment' : '')).slice(0, 120);
+      for (const p of parts.rows) {
+        const type = String(p.user_type || '').toLowerCase();
+        if (type.includes('guardian') || type.includes('parent') || type.includes('student')) {
+          const { notifyGuardianPush } = require('../services/guardianPush');
+          notifyGuardianPush(
+            p.user_id,
+            senderName || 'New message',
+            preview,
+            {
+              type: 'message',
+              screen: 'messages',
+              conversationId: String(id),
+              senderName: senderName || '',
+              _i18n: {
+                titleKey: 'chat_title',
+                key: 'chat_body',
+                params: [senderName || 'School', preview],
+              },
+            }
+          ).catch(() => {});
+        } else {
+          const svc = require('../services/PushNotificationService');
+          svc.initialize().catch(() => {}).then(() => svc.sendToUser(
+            p.user_id,
+            'staff',
+            {
+              title: senderName || 'New message',
+              body: preview,
+              data: {
+                type: 'message',
+                screen: 'messages',
+                conversationId: String(id),
+                senderName: senderName || '',
+              },
+            }
+          )).catch(() => {});
+        }
+      }
+    } catch (pushErr) {
+      console.warn('Chat push skipped:', pushErr.message);
+    }
+
     res.status(201).json({
       ...message,
       attachments

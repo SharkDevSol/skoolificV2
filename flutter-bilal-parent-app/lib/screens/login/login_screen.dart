@@ -346,28 +346,43 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       // Skoolific wordmark on a white card so it stays
                       // readable and large on the coloured background.
-                      Container(
-                        width: MediaQuery.sizeOf(context).width < 380
-                            ? 92
-                            : 104,
-                        height: MediaQuery.sizeOf(context).width < 380
-                            ? 92
-                            : 104,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.18),
-                              blurRadius: 18,
-                              offset: const Offset(0, 8),
+                      SizedBox(
+                        width: MediaQuery.sizeOf(context).width < 380 ? 92 : 104,
+                        height: MediaQuery.sizeOf(context).width < 380 ? 92 : 104,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Container(
+                              width: MediaQuery.sizeOf(context).width < 380
+                                  ? 72
+                                  : 82,
+                              height: MediaQuery.sizeOf(context).width < 380
+                                  ? 72
+                                  : 82,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color:
+                                        Colors.black.withValues(alpha: 0.18),
+                                    blurRadius: 18,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Image.asset(
+                              'assets/images/skoolific.png',
+                              width: MediaQuery.sizeOf(context).width < 380
+                                  ? 86
+                                  : 98,
+                              height: MediaQuery.sizeOf(context).width < 380
+                                  ? 86
+                                  : 98,
+                              fit: BoxFit.contain,
                             ),
                           ],
-                        ),
-                        child: Image.asset(
-                          'assets/images/skoolific.png',
-                          fit: BoxFit.contain,
                         ),
                       ),
                       const SizedBox(height: 28),

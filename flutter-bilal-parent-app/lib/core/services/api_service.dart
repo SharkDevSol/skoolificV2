@@ -292,6 +292,59 @@ class ApiService {
     throw ApiException('Failed to submit homework');
   }
 
+  Future<Map<String, dynamic>> sendPermissionRequest({
+    required String guardianUsername,
+    required String studentName,
+    required String className,
+    required String schoolId,
+    required List<String> days,
+    required String reason,
+    String? phone,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConstants.baseUrl}/api/permissions/request'),
+      headers: _headers(),
+      body: jsonEncode({
+        'guardianUsername': guardianUsername,
+        'studentName': studentName,
+        'className': className,
+        'schoolId': schoolId,
+        'days': days,
+        'reason': reason,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+      }),
+    );
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      final body = jsonDecode(res.body);
+      if (body is Map<String, dynamic>) return body;
+      if (body is Map) return Map<String, dynamic>.from(body);
+      return {};
+    }
+    String message = 'Failed to send permission request';
+    try {
+      final body = jsonDecode(res.body);
+      if (body is Map && body['error'] != null) message = body['error'].toString();
+    } catch (_) {}
+    throw ApiException(message);
+  }
+
+  Future<List<Map<String, dynamic>>> myPermissionRequests(String username) async {
+    final res = await http.get(
+      Uri.parse(
+          '${ApiConstants.baseUrl}/api/permissions/my?guardianUsername=${Uri.encodeQueryComponent(username)}'),
+      headers: _headers(),
+    );
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      final body = jsonDecode(res.body);
+      final data = body is Map ? body['data'] : null;
+      if (data is List) {
+        return data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      return [];
+    }
+    return [];
+  }
+
   Future<GuardianPaymentsResponse> guardianPayments(String username) async {
     try {
       final res = await get(
