@@ -103,6 +103,9 @@ class SmartService {
     String? startDate,
     String? dueDate,
     String? startMode,
+    bool saveToMarkList = false,
+    int? markListTerm,
+    String? markListComponent,
   }) async {
     final res = await http
         .post(_uri('/homework'),
@@ -118,10 +121,41 @@ class SmartService {
               'startDate': startDate,
               'dueDate': dueDate,
               'startMode': startMode,
+              'saveToMarkList': saveToMarkList,
+              'markListTerm': markListTerm,
+              'markListComponent': markListComponent,
             }))
         .timeout(const Duration(seconds: 40));
     final body = await _ok(res);
     return Map<String, dynamic>.from(body['data'] as Map);
+  }
+
+  static Future<List<Map<String, dynamic>>> markComponents({
+    required String className,
+    required String subjectName,
+    required int termNumber,
+  }) async {
+    final res = await http
+        .get(_uri('/mark-components', {
+          'className': className,
+          'subjectName': subjectName,
+          'termNumber': '$termNumber',
+        }), headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    final body = await _ok(res);
+    final list = body['data'];
+    if (list is List) {
+      return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    }
+    return [];
+  }
+
+  static Future<Map<String, dynamic>> completeSubmissionByTeacher(int homeworkId, String schoolId) async {
+    final res = await http.post(
+      _uri('/homework/$homeworkId/submissions/$schoolId/complete'),
+      headers: _headers,
+    ).timeout(const Duration(seconds: 30));
+    return _ok(res);
   }
 
   static Future<Map<String, dynamic>> approveSubmission(int homeworkId, String schoolId, {String? note}) async {

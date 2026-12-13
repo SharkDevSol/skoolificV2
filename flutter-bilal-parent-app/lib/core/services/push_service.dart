@@ -154,7 +154,7 @@ class PushService {
           if (branch.isNotEmpty) 'x-branch-code': branch.toUpperCase(),
         },
         body: jsonEncode({'fcm_token': token}),
-      );
+      ).timeout(const Duration(seconds: 3));
     } catch (_) {}
   }
 

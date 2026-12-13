@@ -106,7 +106,13 @@ class SettingsTab extends StatelessWidget {
               // step. provider.logout() alone left this page on the stack
               // (logout seemed to do nothing until BACK was pressed), and
               // pushAndRemoveUntil alone duplicated the login (blank card).
-              await PushService.unregister();
+              // Never let a slow network block logout. The token can be
+              // unregistered in the background; the local session must clear
+              // immediately.
+              try {
+                await PushService.unregister()
+                    .timeout(const Duration(seconds: 2));
+              } catch (_) {}
               await provider.logout();
               // Return to the root route; main.dart's home Consumer switches
               // to LoginScreen when the session is cleared. Do not push a

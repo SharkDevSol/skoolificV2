@@ -357,6 +357,11 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
   DateTime _startDate = DateTime.now();
   DateTime _dueDate = DateTime.now().add(const Duration(days: 7));
   bool _startNow = true;
+  bool _saveToMarkList = false;
+  int _markTerm = 1;
+  String? _markComponent;
+  List<Map<String, dynamic>> _markComponents = [];
+  bool _markLoading = false;
   String? _imageBase64;
   bool _saving = false;
 
@@ -437,6 +442,29 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
     if (picked != null) setState(() => _dueDate = picked);
   }
 
+  Future<void> _loadMarkComponents() async {
+    if (_className == null || _subjectName == null) return;
+    setState(() => _markLoading = true);
+    try {
+      final list = await SmartService.markComponents(
+        className: _className!,
+        subjectName: _subjectName!,
+        termNumber: _markTerm,
+      );
+      if (!mounted) return;
+      setState(() {
+        _markComponents = list;
+        final names = list.map((c) => '${c['name'] ?? ''}').toList();
+        if (_markComponent == null || !names.contains(_markComponent)) {
+          _markComponent = names.isNotEmpty ? names.first : null;
+        }
+        _markLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _markLoading = false);
+    }
+  }
+
   Future<void> _pickImage() async {
     try {
       final picker = ImagePicker();
@@ -480,6 +508,10 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
       _snack('Max score must be between 1 and 50.');
       return;
     }
+    if (_saveToMarkList && _markComponent == null) {
+      _snack('Select the mark-list component to save this homework to.');
+      return;
+    }
     setState(() => _saving = true);
     try {
       await SmartService.createHomework(
@@ -493,6 +525,9 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
         startDate: _ymd(_startNow ? DateTime.now() : _startDate),
         dueDate: _ymd(_dueDate),
         startMode: _startNow ? 'auto' : 'fixed',
+        saveToMarkList: _saveToMarkList,
+        markListTerm: _saveToMarkList ? _markTerm : null,
+        markListComponent: _saveToMarkList ? _markComponent : null,
       );
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -586,8 +621,11 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
                                   onChanged: (value) {
                                     setState(() {
                                       _className = value;
+                                      _markComponent = null;
+                                      _markComponents = [];
                                       _fixSubject();
                                     });
+                                    if (_saveToMarkList) _loadMarkComponents();
                                   },
                                 ),
                               ),
@@ -607,8 +645,14 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
                                       .map((s) => DropdownMenuItem(
                                           value: s, child: Text(s)))
                                       .toList(),
-                                  onChanged: (value) =>
-                                      setState(() => _subjectName = value),
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _subjectName = value;
+                                      _markComponent = null;
+                                      _markComponents = [];
+                                    });
+                                    if (_saveToMarkList) _loadMarkComponents();
+                                  },
                                 ),
                               ),
                             ],
@@ -691,6 +735,72 @@ class _HomeworkCreateScreenState extends State<HomeworkCreateScreen> {
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 6),
+                              CheckboxListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                value: _saveToMarkList,
+                                onChanged: (v) {
+                                  setState(() => _saveToMarkList = v == true);
+                                  if (_saveToMarkList) _loadMarkComponents();
+                                },
+                                title: const Text('Save to mark list',
+                                    style: TextStyle(
+                                        fontSize: 12, fontWeight: FontWeight.w700)),
+                                subtitle: const Text(
+                                    'Add this homework score to a mark-list component',
+                                    style: TextStyle(fontSize: 9.5)),
+                              ),
+                              if (_saveToMarkList) ...[
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: DropdownButtonFormField<int>(
+                                        value: _markTerm,
+                                        isExpanded: true,
+                                        decoration: const InputDecoration(
+                                            labelText: 'Term', isDense: true),
+                                        items: List<int>.generate(4, (i) => i + 1)
+                                            .map((t) => DropdownMenuItem(
+                                                value: t, child: Text('Term $t')))
+                                            .toList(),
+                                        onChanged: (v) {
+                                          setState(() {
+                                            _markTerm = v ?? _markTerm;
+                                            _markComponent = null;
+                                          });
+                                          _loadMarkComponents();
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _markLoading
+                                          ? const Center(
+                                              child: SizedBox(
+                                                  width: 18,
+                                                  height: 18,
+                                                  child: CircularProgressIndicator(
+                                                      strokeWidth: 2)))
+                                          : DropdownButtonFormField<String>(
+                                              value: _markComponent,
+                                              isExpanded: true,
+                                              decoration: const InputDecoration(
+                                                  labelText: 'Component',
+                                                  isDense: true),
+                                              items: _markComponents
+                                                  .map((c) => DropdownMenuItem(
+                                                      value: '${c['name'] ?? ''}',
+                                                      child: Text(
+                                                          '${c['name'] ?? ''} (${c['percentage'] ?? 0}%)')))
+                                                  .toList(),
+                                              onChanged: (v) =>
+                                                  setState(() => _markComponent = v),
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                              ],
                             ],
                           ),
                         ),
@@ -854,7 +964,9 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
   }) async {
     final schoolId = '${student['school_id'] ?? student['student_id'] ?? ''}'.trim();
     try {
-      if (action == 'approve') {
+      if (action == 'complete') {
+        await SmartService.completeSubmissionByTeacher(_homeworkId, schoolId);
+      } else if (action == 'approve') {
         await SmartService.approveSubmission(_homeworkId, schoolId, note: note);
       } else if (action == 'reject') {
         await SmartService.rejectSubmission(_homeworkId, schoolId, note ?? '');
@@ -1340,12 +1452,15 @@ class _HomeworkPlayScreenState extends State<HomeworkPlayScreen> {
                   style: const TextStyle(fontSize: 10, color: AppColors.success),
                 ),
               ),
-            if (status == 'submitted' || status == 'approved' || status == 'checked')
+            if (status == 'assigned' || status == 'submitted' || status == 'approved' || status == 'checked')
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Wrap(
                   spacing: 6,
                   children: [
+                    if (status == 'assigned')
+                      _actionButton('Mark complete', AppColors.primary,
+                          () => _submissionAction(student, 'complete')),
                     if (status == 'submitted') ...[
                       _actionButton('Approve', AppColors.success, () => _approve(student)),
                       _actionButton('Reject', AppColors.danger, () => _reject(student)),

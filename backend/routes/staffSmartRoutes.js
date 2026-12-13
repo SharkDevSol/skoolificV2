@@ -769,6 +769,9 @@ async function ensureHomeworkTables() {
       start_date DATE,
       due_date DATE,
       start_mode TEXT DEFAULT 'auto',
+      save_to_marklist BOOLEAN DEFAULT false,
+      marklist_term INTEGER,
+      marklist_component TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
@@ -776,6 +779,9 @@ async function ensureHomeworkTables() {
   await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS start_date DATE`);
   await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS due_date DATE`);
   await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS start_mode TEXT DEFAULT 'auto'`);
+  await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS save_to_marklist BOOLEAN DEFAULT false`);
+  await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS marklist_term INTEGER`);
+  await pool.query(`ALTER TABLE homework ADD COLUMN IF NOT EXISTS marklist_component TEXT`);
   await pool.query(`UPDATE homework SET start_date = homework_date WHERE start_date IS NULL`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS homework_scores (
@@ -813,6 +819,99 @@ async function ensureHomeworkTables() {
       UNIQUE (homework_id, school_id)
     )
   `);
+}
+
+function subjectSchemaKey(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF\u1200-\u137F]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+
+router.get('/mark-components', authenticateWithBranch, async (req, res) => {
+  try {
+    const className = String(req.query.className || '').trim();
+    const subjectName = String(req.query.subjectName || '').trim();
+    const termNumber = parseInt(req.query.termNumber, 10);
+    if (!className || !subjectName || !Number.isFinite(termNumber)) {
+      return res.status(400).json({ error: 'className, subjectName and termNumber are required' });
+    }
+    const db = req.branchPool || pool;
+    const schema = await resolveSubjectSchema(db, subjectName);
+    const result = await db.query(
+      `SELECT mark_components FROM "${schema}".form_config
+        WHERE LOWER(class_name) = LOWER($1) AND term_number = $2 LIMIT 1`,
+      [className, termNumber]
+    );
+    const components = Array.isArray(result.rows[0]?.mark_components)
+      ? result.rows[0].mark_components
+      : [];
+    res.json({ success: true, data: components });
+  } catch (error) {
+    console.error('Mark components error:', error);
+    res.status(500).json({ error: 'Failed to load mark components', details: error.message });
+  }
+});
+
+async function syncHomeworkToMarkList(db, homework, submission, score) {
+  try {
+    if (!homework.save_to_marklist || !homework.marklist_term || !homework.marklist_component) return;
+    const className = String(homework.class_name || '');
+    const tableName = `${className.toLowerCase()}_term_${homework.marklist_term}`;
+    const schema = await resolveSubjectSchema(db, homework.subject_name);
+    const tableCheck = await db.query(
+      `SELECT 1 FROM information_schema.tables
+        WHERE table_schema=$1 AND table_name=$2 LIMIT 1`,
+      [schema, tableName]
+    );
+    if (!tableCheck.rows.length) return;
+
+    const cols = await db.query(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema=$1 AND table_name=$2`,
+      [schema, tableName]
+    );
+    const actual = cols.rows.map((r) => r.column_name);
+    const key = subjectSchemaKey(homework.marklist_component);
+    const column = actual.find((c) => subjectSchemaKey(c) === key) ||
+      actual.find((c) => subjectSchemaKey(c).replace(/_/g, '') === key.replace(/_/g, ''));
+    if (!column) return;
+
+    let componentMax = Number(homework.max_score) || 0;
+    let passThreshold = 50;
+    try {
+      const cfg = await db.query(
+        `SELECT mark_components, pass_threshold FROM "${schema}".form_config
+          WHERE LOWER(class_name)=LOWER($1) AND term_number=$2 LIMIT 1`,
+        [className, homework.marklist_term]
+      );
+      const comps = Array.isArray(cfg.rows[0]?.mark_components) ? cfg.rows[0].mark_components : [];
+      const comp = comps.find((c) => subjectSchemaKey(c.name || c.component_name) === key);
+      if (comp) componentMax = Number(comp.percentage || comp.max || componentMax);
+      passThreshold = Number(cfg.rows[0]?.pass_threshold) || 50;
+    } catch (_) {}
+
+    const maxScore = Number(homework.max_score) || 0;
+    const componentScore = maxScore > 0 && componentMax > 0
+      ? Math.min(componentMax, Math.round((Number(score) / maxScore) * componentMax * 100) / 100)
+      : Number(score) || 0;
+
+    await db.query(
+      `UPDATE "${schema}"."${tableName}"
+          SET "${column}" = $1,
+              total = LEAST(100, GREATEST(0, COALESCE(total, 0) - COALESCE("${column}", 0) + $1)),
+              pass_status = CASE
+                WHEN LEAST(100, GREATEST(0, COALESCE(total, 0) - COALESCE("${column}", 0) + $1)) >= $2
+                THEN 'Pass' ELSE 'Fail' END,
+              updated_at = NOW()
+        WHERE LOWER(TRIM(student_name)) = LOWER(TRIM($3))`,
+      [componentScore, passThreshold, submission.student_name]
+    );
+  } catch (error) {
+    console.warn('Homework mark-list sync warning:', error.message);
+  }
 }
 
 function gradeFor(score, max) {
@@ -1034,6 +1133,7 @@ router.post('/homework', authenticateWithBranch, async (req, res) => {
     const {
       teacherName, className, subjectName, title, maxScore, image, date,
       startDate, dueDate, startMode,
+      saveToMarkList, markListTerm, markListComponent,
     } = req.body;
     const max = parseFloat(maxScore);
     if (!className || !subjectName || !title || !Number.isFinite(max) || max <= 0 || max > 50) {
@@ -1052,11 +1152,15 @@ router.post('/homework', authenticateWithBranch, async (req, res) => {
     const result = await db.query(
       `INSERT INTO homework
          (teacher_name, class_name, subject_name, title, max_score, image_data,
-          homework_date, start_date, due_date, start_mode)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+          homework_date, start_date, due_date, start_mode,
+          save_to_marklist, marklist_term, marklist_component)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
       [
         teacherName || null, className, subjectName, title, max, image || null,
         hwDate, start, due, startMode || (startDate ? 'fixed' : 'auto'),
+        saveToMarkList === true || saveToMarkList === 'true',
+        Number.isFinite(parseInt(markListTerm, 10)) ? parseInt(markListTerm, 10) : null,
+        markListComponent ? String(markListComponent) : null,
       ]
     );
     const created = result.rows[0];
@@ -1325,6 +1429,7 @@ async function updateSubmission(req, res, status, extra = {}) {
            updated_at=NOW()`,
         [homeworkId, schoolId, result.rows[0].student_name, score]
       ).catch(() => {});
+      await syncHomeworkToMarkList(db, homework, result.rows[0], score);
     }
     const parentTitle = status === 'rejected'
       ? 'Homework needs attention'
@@ -1354,6 +1459,41 @@ async function updateSubmission(req, res, status, extra = {}) {
     res.status(500).json({ error: `Failed to ${status} homework`, details: error.message });
   }
 }
+
+router.post('/homework/:homeworkId/submissions/:schoolId/complete', authenticateWithBranch, async (req, res) => {
+  try {
+    await ensureHomeworkTables();
+    const db = req.branchPool || pool;
+    const homeworkId = parseInt(req.params.homeworkId, 10);
+    const schoolId = String(req.params.schoolId || '').trim();
+    if (!Number.isFinite(homeworkId) || !schoolId) {
+      return res.status(400).json({ error: 'homeworkId and schoolId are required' });
+    }
+    const hw = await db.query('SELECT * FROM homework WHERE id=$1', [homeworkId]);
+    if (!hw.rows.length) return res.status(404).json({ error: 'Homework not found' });
+    const homework = hw.rows[0];
+    const student = await guardianForStudent(db, homework.class_name, schoolId);
+    if (!student) return res.status(404).json({ error: 'Student not found in this class' });
+    const result = await db.query(
+      `INSERT INTO homework_submissions
+         (homework_id, school_id, student_name, guardian_username, status,
+          submitted_at, approved_at, is_late)
+       VALUES ($1,$2,$3,$4,'approved',NOW(),NOW(),FALSE)
+       ON CONFLICT (homework_id, school_id) DO UPDATE SET
+         status = 'approved',
+         submitted_at = COALESCE(homework_submissions.submitted_at, NOW()),
+         approved_at = NOW(),
+         rejected_at = NULL,
+         updated_at = NOW()
+       RETURNING *`,
+      [homeworkId, schoolId, student.student_name, student.guardian_username || null]
+    );
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('Homework complete-by-teacher error:', error);
+    res.status(500).json({ error: 'Failed to mark homework complete', details: error.message });
+  }
+});
 
 router.post('/homework/:homeworkId/submissions/:schoolId/approve', authenticateWithBranch, (req, res) => updateSubmission(req, res, 'approved'));
 router.post('/homework/:homeworkId/submissions/:schoolId/reject', authenticateWithBranch, (req, res) => updateSubmission(req, res, 'rejected'));

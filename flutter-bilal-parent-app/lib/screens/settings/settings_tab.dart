@@ -97,7 +97,10 @@ class SettingsTab extends StatelessWidget {
               // step. provider.logout() alone left this page on the stack
               // (logout seemed to do nothing until BACK was pressed), and
               // pushAndRemoveUntil alone duplicated the login (blank card).
-              await PushService.unregister();
+              try {
+                await PushService.unregister()
+                    .timeout(const Duration(seconds: 2));
+              } catch (_) {}
               await provider.logout();
               if (context.mounted) {
                 Navigator.of(context, rootNavigator: true)
