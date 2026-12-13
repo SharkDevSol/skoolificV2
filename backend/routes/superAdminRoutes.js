@@ -42,7 +42,7 @@ async function ensureSuperAdminsTable(pool) {
 }
 
 const OWNER_USERNAMES = ['khalif', 'kuso'];
-const ALL_TABS = ['home', 'students', 'attendance', 'marks', 'faults', 'finance', 'sms', 'payroll', 'users', 'settings'];
+const ALL_TABS = ['home', 'students', 'attendance', 'marks', 'faults', 'finance', 'expenses', 'sms', 'payroll', 'users', 'settings'];
 const DEFAULT_TABS = ['home', 'students', 'attendance', 'marks', 'faults', 'sms', 'settings'];
 
 function isOwnerUsername(username) {

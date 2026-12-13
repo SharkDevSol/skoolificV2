@@ -11,6 +11,7 @@ import 'tab_handle.dart';
 import 'tabs/attendance_tab.dart';
 import 'tabs/faults_tab.dart';
 import 'tabs/finance_tab.dart';
+import 'tabs/expenses_tab.dart';
 import 'tabs/home_tab.dart';
 import 'tabs/marks_tab.dart';
 import 'tabs/payroll_tab.dart';
@@ -30,6 +31,7 @@ const _allTabKeys = [
   'smart',
   'faults',
   'finance',
+  'expenses',
   'sms',
   'payroll',
   'users',
@@ -316,6 +318,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         return Icons.warning_amber_rounded;
       case 'finance':
         return Icons.payments_rounded;
+      case 'expenses':
+        return Icons.receipt_long_rounded;
       case 'sms':
         return Icons.sms_rounded;
       case 'payroll':
@@ -385,6 +389,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         return FaultsTab(branch: _branch, active: active, handle: _handles['faults']!);
       case 'finance':
         return FinanceTab(branch: _branch, active: active, handle: _handles['finance']!);
+      case 'expenses':
+        return ExpensesTab(branch: _branch, active: active, handle: _handles['expenses']!);
       case 'sms':
         return SmsTab(active: active, handle: _handles['sms']!);
       case 'payroll':

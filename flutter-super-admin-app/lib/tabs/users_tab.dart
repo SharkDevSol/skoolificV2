@@ -13,6 +13,7 @@ const _accessTabs = [
   'marks',
   'faults',
   'finance',
+  'expenses',
   'sms',
   'payroll',
   'settings',

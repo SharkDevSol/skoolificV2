@@ -521,6 +521,7 @@ app.use('/api/v2/branches', branchRoutes); // Multi-branch architecture routes
 app.use('/api/finance-app', financeAppRoutes); // Finance App login
 app.use('/api/super-finance', superFinanceRoutes); // Super Finance App login (all branches)
 app.use('/api/super-admin', superAdminRoutes); // Super Admin aggregation routes
+app.use('/api/expenses', require('./routes/expensesRoutes')); // Super Admin Expenses module
 const unpaidHideRoutes = require('./routes/unpaidHideRoutes');
 const teacherEvaluationRoutes = require('./routes/teacherEvaluationRoutes');
 const { authenticateToken } = require('./middleware/auth');
