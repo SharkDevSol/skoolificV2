@@ -1051,17 +1051,22 @@ async function notifyHomeworkCreated(db, homework) {
           ${activeFilter}`,
     );
     const { notifyGuardianPush } = require('../services/guardianPush');
-    const dueText = homework.due_date ? ` Due: ${ymd(new Date(homework.due_date))}.` : '';
+    const dueText = homework.due_date ? ymd(new Date(homework.due_date)) : '';
     for (const row of guardians.rows) {
       await notifyGuardianPush(
         row.guardian_username,
         'New homework',
-        `${homework.subject_name}: ${homework.title}.${dueText}`,
+        `${homework.subject_name}: ${homework.title}.${dueText ? ' Due: ' + dueText + '.' : ''}`,
         {
           type: 'homework',
           homeworkId: String(homework.id),
           subject: homework.subject_name,
           className: homework.class_name,
+          _i18n: {
+            titleKey: 'homework_created_title',
+            key: 'homework_created_body',
+            params: [homework.subject_name, homework.title, dueText.trim()],
+          },
         }
       ).catch(() => {});
     }
@@ -1445,12 +1450,38 @@ async function updateSubmission(req, res, status, extra = {}) {
         : `${result.rows[0].student_name}: ${homework.subject_name} homework is ${status}.`;
     if (guardianUsername) {
       const { notifyGuardianPush } = require('../services/guardianPush');
+      const studentName = result.rows[0].student_name || '';
+      const maxScore = Number(homework.max_score);
+      const i18n = status === 'rejected'
+        ? {
+            titleKey: 'homework_rejected_title',
+            key: 'homework_rejected_body',
+            params: [studentName, homework.subject_name, note],
+          }
+        : status === 'graded'
+          ? {
+              titleKey: 'homework_graded_title',
+              key: 'homework_graded_body',
+              params: [studentName, homework.subject_name, score, maxScore, feedback],
+            }
+          : status === 'checked'
+            ? {
+                titleKey: 'homework_checked_title',
+                key: 'homework_checked_body',
+                params: [studentName, homework.subject_name],
+              }
+            : {
+                titleKey: 'homework_approved_title',
+                key: 'homework_approved_body',
+                params: [studentName, homework.subject_name],
+              };
       notifyGuardianPush(guardianUsername, parentTitle, parentBody, {
         type: 'homework',
         homeworkId: String(homeworkId),
         subject: homework.subject_name,
         className: homework.class_name,
         status,
+        _i18n: i18n,
       }).catch(() => {});
     }
     res.json({ success: true, data: result.rows[0] });

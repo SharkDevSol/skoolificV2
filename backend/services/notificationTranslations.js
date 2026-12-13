@@ -190,6 +190,80 @@ const translations = {
     ar: 'تم إرسال مرفق',
   },
 
+  // ---- HOMEWORK ----
+  homework_created_title: {
+    en: 'New Homework',
+    so: 'Shaqo Guriga Cusub',
+    am: 'አዲስ የቤት ስራ',
+    ar: 'واجب منزلي جديد',
+  },
+  homework_created_body: {
+    en: (subject, title, due) =>
+      `${subject}: ${title}.${due ? ' Due: ' + due + '.' : ''}`,
+    so: (subject, title, due) =>
+      `${subject}: ${title}.${due ? ' Waqtiga: ' + due + '.' : ''}`,
+    am: (subject, title, due) =>
+      `${subject}፡ ${title}።${due ? ' የመጨረሻ ቀን፡ ' + due + '።' : ''}`,
+    ar: (subject, title, due) =>
+      `${subject}: ${title}.${due ? ' الموعد النهائي: ' + due + '.' : ''}`,
+  },
+  homework_approved_title: {
+    en: 'Homework Approved',
+    so: 'Shaqada Guriga Waa La Ansixiyay',
+    am: 'የቤት ስራ ተቀባይነት አግኝቷል',
+    ar: 'تم قبول الواجب',
+  },
+  homework_approved_body: {
+    en: (student, subject) => `${student}: ${subject} homework was approved.`,
+    so: (student, subject) => `${student}: Shaqada guriga ${subject} waa la ansixiyay.`,
+    am: (student, subject) => `${student}፡ የ ${subject} የቤት ስራ ተቀባይነት አግኝቷል።`,
+    ar: (student, subject) => `${student}: تم قبول واجب ${subject}.`,
+  },
+  homework_checked_title: {
+    en: 'Homework Checked',
+    so: 'Shaqada Guriga Waa La Hubiyay',
+    am: 'የቤት ስራ ተመርምሯል',
+    ar: 'تمت مراجعة الواجب',
+  },
+  homework_checked_body: {
+    en: (student, subject) => `${student}: ${subject} homework was checked.`,
+    so: (student, subject) => `${student}: Shaqada guriga ${subject} waa la hubiyay.`,
+    am: (student, subject) => `${student}፡ የ ${subject} የቤት ስራ ተመርምሯል።`,
+    ar: (student, subject) => `${student}: تمت مراجعة واجب ${subject}.`,
+  },
+  homework_rejected_title: {
+    en: 'Homework Needs Attention',
+    so: 'Shaqada Guriga Waxay U Baahan Tahay Diirad',
+    am: 'የቤት ስራ ትኩረት ይፈልጋል',
+    ar: 'الواجب يحتاج إلى انتباه',
+  },
+  homework_rejected_body: {
+    en: (student, subject, note) =>
+      `${student}: ${subject} homework was rejected. ${note}`,
+    so: (student, subject, note) =>
+      `${student}: Shaqada guriga ${subject} waa la diiday. ${note}`,
+    am: (student, subject, note) =>
+      `${student}፡ የ ${subject} የቤት ስራ ውድቅ ተደርጓል። ${note}`,
+    ar: (student, subject, note) =>
+      `${student}: تم رفض واجب ${subject}. ${note}`,
+  },
+  homework_graded_title: {
+    en: 'Homework Graded',
+    so: 'Shaqada Guriga Waa La Qiimeeyay',
+    am: 'የቤት ስራ ተገምግሟል',
+    ar: 'تم تقييم الواجب',
+  },
+  homework_graded_body: {
+    en: (student, subject, score, max, feedback) =>
+      `${student} got ${score}/${max} in ${subject}. ${feedback}`,
+    so: (student, subject, score, max, feedback) =>
+      `${student} wuxuu helay ${score}/${max} maaddada ${subject}. ${feedback}`,
+    am: (student, subject, score, max, feedback) =>
+      `${student} በ ${subject} ${score}/${max} አግኝቷል። ${feedback}`,
+    ar: (student, subject, score, max, feedback) =>
+      `حصل ${student} على ${score}/${max} في ${subject}. ${feedback}`,
+  },
+
   // ---- EVALUATION BOOK ----
   evaluation_title: {
     en: 'Daily Evaluation Published',
