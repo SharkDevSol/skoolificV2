@@ -1,4 +1,4 @@
-import '../core/utils/number_input.dart';
+﻿import '../core/utils/number_input.dart';
 
 class StaffUser {
   final int id;
@@ -161,7 +161,7 @@ class TeacherAssignment {
         if (formId != null) 'formId': formId,
       };
 
-  /// Offline cache key for this assignment's payload — shared between the
+  /// Offline cache key for this assignment's payload â€” shared between the
   /// prefetcher (AppProvider) and the marks screen so both agree.
   static String cacheKeyFor({
     required String subjectName,
@@ -221,9 +221,11 @@ class MarkComponentConfig {
   /// `name.toLowerCase().replaceAll(RegExp(r'[\s\-\.]+'), '_')`
   /// (matches server `component.name.toLowerCase().replace(/[\s\-\.]+/g, '_')`).
   String get componentKey => name
+      .trim()
       .toLowerCase()
-      // Keep Arabic / Amharic letters, turn spaces and punctuation into _.
-      .replaceAll(RegExp(r'[^\w\u0600-\u06FF\u1200-\u137F]+'), '_')
+      // Match the backend: keep Unicode letters/numbers (Arabic, Amharic...),
+      // turn spaces and punctuation such as parentheses into underscores.
+      .replaceAll(RegExp(r'[^\p{L}\p{N}_]+', unicode: true), '_')
       .replaceAll(RegExp(r'^_+|_+$'), '');
 
   factory MarkComponentConfig.fromJson(Map<String, dynamic> j) => MarkComponentConfig(
@@ -289,7 +291,7 @@ class StudentMarkRow {
   }
 
   /// Payload item for POST /api/mark-list/bulk-update-marks
-  /// (`{studentName, marks: {componentKey: value}}` — the server looks the
+  /// (`{studentName, marks: {componentKey: value}}` â€” the server looks the
   /// student up by name and clamps each mark to the component percentage).
   Map<String, dynamic> toSaveRow({List<MarkComponentConfig>? components, Set<String>? only}) {
     final m = <String, double>{};

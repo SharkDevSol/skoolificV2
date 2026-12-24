@@ -62,6 +62,40 @@ class StorageService {
     }
   }
 
+  // ---- Biometric (fingerprint) login ----
+  static bool get biometricEnabled => _prefs.getBool('biometricEnabled') ?? false;
+  static bool get biometricPrompted => _prefs.getBool('biometricPrompted') ?? false;
+  static Future<void> setBiometricPrompted() async =>
+      _prefs.setBool('biometricPrompted', true);
+
+  static Map<String, String>? get biometricCredentials {
+    if (!biometricEnabled) return null;
+    final branch = _prefs.getString('biometricBranch') ?? '';
+    final username = _prefs.getString('biometricUsername') ?? '';
+    final password = _prefs.getString('biometricPassword') ?? '';
+    if (branch.isEmpty || username.isEmpty || password.isEmpty) return null;
+    return {'branch': branch, 'username': username, 'password': password};
+  }
+
+  static Future<void> saveBiometricCredentials({
+    required String branchCode,
+    required String username,
+    required String password,
+  }) async {
+    if (branchCode.trim().isEmpty || username.trim().isEmpty || password.isEmpty) return;
+    await _prefs.setBool('biometricEnabled', true);
+    await _prefs.setString('biometricBranch', branchCode.trim().toUpperCase());
+    await _prefs.setString('biometricUsername', username.trim());
+    await _prefs.setString('biometricPassword', password);
+  }
+
+  static Future<void> disableBiometric() async {
+    await _prefs.setBool('biometricEnabled', false);
+    await _prefs.remove('biometricBranch');
+    await _prefs.remove('biometricUsername');
+    await _prefs.remove('biometricPassword');
+  }
+
   static bool get notifPromptShown => _prefs.getBool('notifPromptShown') ?? false;
   static Future<void> setNotifPromptShown() async =>
       _prefs.setBool('notifPromptShown', true);

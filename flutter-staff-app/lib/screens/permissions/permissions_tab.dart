@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_provider.dart';
+import '../../widgets/app_widgets.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/services/api_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -92,6 +93,46 @@ class _PermissionsTabState extends State<PermissionsTab> {
     );
   }
 
+  List<Widget> _buildChildren(BuildContext context, List pending, List done, Color card, Color text, bool loading) {
+    if (loading) {
+      return [
+        const Padding(
+          padding: EdgeInsets.all(30),
+          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        ),
+      ];
+    }
+
+    final children = <Widget>[];
+
+    if (pending.isEmpty) {
+      children.add(_emptyCard(card, tr(context, 'no_pending_permissions')));
+    } else {
+      for (final r in pending) {
+        children.add(_requestCard(r, card, text, true));
+      }
+    }
+
+    if (done.isNotEmpty) {
+      children.add(const SizedBox(height: 12));
+      children.add(
+        Text(
+          tr(context, 'permission_history'),
+          style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: text),
+        ),
+      );
+      children.add(const SizedBox(height: 8));
+      for (final r in done) {
+        children.add(_requestCard(r, card, text, false));
+      }
+    }
+
+    return children;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -100,47 +141,27 @@ class _PermissionsTabState extends State<PermissionsTab> {
     final pending = _requests.where((r) => r['status'] == 'pending').toList();
     final done = _requests.where((r) => r['status'] != 'pending').toList();
 
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: Text(tr(context, 'permission_requests')),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-          children: [
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(30),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-              )
-            else ...[
-              if (pending.isEmpty)
-                _emptyCard(card, tr(context, 'no_pending_permissions')),
-              for (final r in pending) _requestCard(r, card, text, true),
-              if (done.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  tr(context, 'permission_history'),
-                  style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: text),
-                ),
-                const SizedBox(height: 8),
-                for (final r in done) _requestCard(r, card, text, false),
-              ],
-            ],
-          ],
+    return GradientBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: Text(tr(context, 'permission_requests')),
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+        ),
+        body: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+            children: _buildChildren(context, pending, done, card, text, _loading),
+          ),
         ),
       ),
     );
   }
 
-  Widget _emptyCard(Color card, String text) => Container(
+  Widget _emptyCard(Color card, String text) {
+    return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: card,
@@ -152,6 +173,7 @@ class _PermissionsTabState extends State<PermissionsTab> {
           style: const TextStyle(fontSize: 12, color: Colors.grey),
         ),
       );
+  }
 
   Widget _requestCard(
       Map<String, dynamic> r, Color card, Color text, bool pending) {

@@ -149,25 +149,6 @@ class SettingsTab extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
-
-                  // App Info
-                  AppCard(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${kAppName} Mobile', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                            SizedBox(height: 2),
-                            Text('Version 1.1.0 (Build 2)', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                          ],
-                        ),
-                        Image.asset(AppBrand.logo, width: 32, height: 32),
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 24),
 
                   // Sign Out Button

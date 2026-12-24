@@ -25,6 +25,7 @@ import '../screens/notifications/notifications_tab.dart';
 import '../screens/smart_report/smart_report_screen.dart';
 import '../screens/homework/homework_tab.dart';
 import '../screens/permissions/permissions_tab.dart';
+import '../screens/attendance/staff_scan_attendance_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -102,9 +103,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   }
 
   Future<void> _silentUpdateCheck() async {
-    // Native Google Play update prompt. Android opens the full-screen Play
-    // update screen when a newer version is live; sideloaded APKs do nothing.
-    await PlayStoreUpdate.check();
+    // The mandatory Finance-style ForceUpdateGate handles updates on every
+    // device. Do not call the old native Google Play in-app update prompt here.
     if (!mounted) return;
     setState(() {
       _pendingUpdate = null;
@@ -163,6 +163,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (ctx) => _ExpandableMenu(
         onClose: () => Navigator.pop(ctx),
       ),
@@ -272,7 +273,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                     child: Row(
                       children: [
                         Text(
-                          kNoble ? kAppName : tr(context, 'app_title'),
+                          kFixedSchool ? kAppName : tr(context, 'app_title'),
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
@@ -426,9 +427,11 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: isDark
-                          ? (kNoble
-                              ? [const Color(0xFF0B2E36), const Color(0xFF08191E)]
-                              : [const Color(0xFF3A1613), const Color(0xFF1E0D0B)])
+                          ? (kHadraawi
+                              ? [const Color(0xFF2B0D55), const Color(0xFF140A2B)]
+                              : (kNoble
+                                  ? [const Color(0xFF0B2E36), const Color(0xFF08191E)]
+                                  : [const Color(0xFF3A1613), const Color(0xFF1E0D0B)]))
                           : [AppColors.primary, AppColors.primaryDark],
                     ),
                     borderRadius: BorderRadius.circular(50),
@@ -522,54 +525,61 @@ class _ExpandableMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          )
-        ],
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.82,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Container(
+        margin: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+          borderRadius: BorderRadius.circular(32),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.2),
+              blurRadius: 20,
+              offset: const Offset(0, 10),
+            )
+          ],
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                tr(context, 'more_options'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    tr(context, 'more_options'),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  IconButton(icon: const Icon(Icons.close), onPressed: onClose),
+                ],
               ),
-              IconButton(icon: const Icon(Icons.close), onPressed: onClose),
+              const SizedBox(height: 16),
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 16,
+                children: [
+                  _MenuTile(tr(context, 'smart_report'), Icons.insights, Colors.indigo, () => _nav(context, const SmartReportScreen())),
+                  _MenuTile(tr(context, 'homework'), Icons.menu_book_rounded, Colors.deepOrange, () => _nav(context, const HomeworkTab())),
+                  _MenuTile(tr(context, 'permission_requests'), Icons.event_available_rounded, AppColors.warning, () => _nav(context, const PermissionsTab())),
+                  _MenuTile(tr(context, 'scan_attendance'), Icons.qr_code_scanner_rounded, Colors.teal, () => _openScan(context)),
+                  _MenuTile(tr(context, 'messages'), Icons.chat_bubble_outline, AppColors.info, () => _nav(context, const MessagesTab())),
+                  _MenuTile(tr(context, 'eval_book'), Icons.menu_book_outlined, Colors.teal, () => _nav(context, const EvalBookTab())),
+                  _MenuTile(tr(context, 'discipline'), Icons.gavel_outlined, Colors.deepPurple, () => _nav(context, const DisciplineTab())),
+                  _MenuTile(tr(context, 'profile'), Icons.badge_outlined, Colors.orange, () => _nav(context, const Scaffold(body: SafeArea(child: ProfileTab())))),
+                  _MenuTile(tr(context, 'settings'), Icons.settings_outlined, Colors.blueGrey, () => _nav(context, const SettingsTab())),
+                ],
+              ),
+              const SizedBox(height: 8),
             ],
           ),
-          const SizedBox(height: 16),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            children: [
-              _MenuTile(tr(context, 'smart_report'), Icons.insights, Colors.indigo, () => _nav(context, const SmartReportScreen())),
-              _MenuTile(tr(context, 'homework'), Icons.menu_book_rounded, Colors.deepOrange, () => _nav(context, const HomeworkTab())),
-              _MenuTile(tr(context, 'permission_requests'), Icons.event_available_rounded, AppColors.warning, () => _nav(context, const PermissionsTab())),
-              _MenuTile(tr(context, 'messages'), Icons.chat_bubble_outline, AppColors.info, () => _nav(context, const MessagesTab())),
-              _MenuTile(tr(context, 'eval_book'), Icons.menu_book_outlined, Colors.teal, () => _nav(context, const EvalBookTab())),
-              _MenuTile(tr(context, 'discipline'), Icons.gavel_outlined, Colors.deepPurple, () => _nav(context, const DisciplineTab())),
-              _MenuTile(tr(context, 'profile'), Icons.badge_outlined, Colors.orange, () => _nav(context, const Scaffold(body: SafeArea(child: ProfileTab())))),
-              _MenuTile(tr(context, 'evaluations'), Icons.star_border, Colors.pink, () => _nav(context, const EvaluationsTab())),
-              _MenuTile(tr(context, 'settings'), Icons.settings_outlined, Colors.blueGrey, () => _nav(context, const SettingsTab())),
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
+        ),
       ),
     );
   }
@@ -577,6 +587,15 @@ class _ExpandableMenu extends StatelessWidget {
   void _nav(BuildContext context, Widget page) {
     onClose();
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
+  Future<void> _openScan(BuildContext context) async {
+    onClose();
+    final done = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const StaffScanAttendanceScreen()),
+    );
+    if (done == true) AppShell.switchTab?.call(0);
   }
 }
 

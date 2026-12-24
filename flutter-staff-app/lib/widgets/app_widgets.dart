@@ -368,28 +368,40 @@ class GradientBackground extends StatelessWidget {
           end: Alignment.bottomCenter,
           stops: const [0.0, 0.35, 1.0],
           colors: isDark
-              ? (kNoble
+              ? (kHadraawi
                   ? [
-                      const Color(0xFF0B2E36),
-                      const Color(0xFF101A1D),
+                      const Color(0xFF2B0D55),
+                      const Color(0xFF170D2B),
                       const Color(0xFF0D0D0D),
                     ]
-                  : [
-                      const Color(0xFF2A1412),
-                      const Color(0xFF151515),
-                      const Color(0xFF0D0D0D),
-                    ])
-              : (kNoble
+                  : (kNoble
+                      ? [
+                          const Color(0xFF0B2E36),
+                          const Color(0xFF101A1D),
+                          const Color(0xFF0D0D0D),
+                        ]
+                      : [
+                          const Color(0xFF2A1412),
+                          const Color(0xFF151515),
+                          const Color(0xFF0D0D0D),
+                        ]))
+              : (kHadraawi
                   ? [
                       AppColors.primaryLight.withValues(alpha: 0.55),
-                      const Color(0xFFF4FAFB),
-                      const Color(0xFFEAF3F4),
+                      const Color(0xFFFBF7FF),
+                      const Color(0xFFF2E8FF),
                     ]
-                  : [
-                      AppColors.primaryLight.withValues(alpha: 0.55),
-                      const Color(0xFFFBF7F5),
-                      const Color(0xFFF5EFEA),
-                    ]),
+                  : (kNoble
+                      ? [
+                          AppColors.primaryLight.withValues(alpha: 0.55),
+                          const Color(0xFFF4FAFB),
+                          const Color(0xFFEAF3F4),
+                        ]
+                      : [
+                          AppColors.primaryLight.withValues(alpha: 0.55),
+                          const Color(0xFFFDF5F4),
+                          const Color(0xFFF8EBE9),
+                        ])),
         ),
       ),
       child: child,

@@ -90,7 +90,7 @@ class _PostsTabState extends State<PostsTab> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          post.authorName ?? (kNoble ? 'Noble Administration' : 'IQRA Administration'),
+                                          post.authorName ?? (kHadraawi ? 'HADRAAWI Administration' : (kNoble ? 'Noble Administration' : 'IQRA Administration')),
                                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                                         ),
                                         Text(

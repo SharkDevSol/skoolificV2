@@ -3,8 +3,10 @@ import '../config/app_flavor.dart';
 
 class ApiConstants {
   static String get baseUrl {
-    // Noble builds only talk to the Noble server/DB.
+    // School-specific builds only talk to their own server/DB.
+    if (kHadraawi) return 'https://hadraawi.skoolific.com';
     if (kNoble) return 'https://noble.skoolific.com';
+    if (kBilal) return 'https://bilal.skoolific.com';
     // IQRA Staff builds never talk to the Bilal server.
     if (kIqraOnly) return 'https://iqra.skoolific.com';
     final branch = (StorageService.branchCode ?? StorageService.savedBranchCode ?? '').toUpperCase();
@@ -40,6 +42,7 @@ class ApiConstants {
   static const String weeklyAttendance = '/api/class-teacher/weekly-attendance'; // + /{class}/{weekStart}
   static const String createWeeklyAttendance = '/api/class-teacher/create-weekly-attendance';
   static const String classStudents = '/api/class-teacher/students'; // + /{class}
+  static const String staffAttendanceScan = '/api/hr/attendance/scan';
 
   // Student list (full rows incl. guardian info)
   static const String studentListStudents = '/api/student-list/students'; // + /{class}
@@ -78,6 +81,9 @@ class ApiConstants {
 
   // In-app update manifest (staff app)
   static const String updateManifest = '/downloads/staff-app/version.json';
+
+  // Mandatory update check (server version requirement)
+  static const String appUpdateCheck = '/api/app-update/required';
 
   static Map<String, String> authHeaders(String token, String branchCode) => {
         'Content-Type': 'application/json',

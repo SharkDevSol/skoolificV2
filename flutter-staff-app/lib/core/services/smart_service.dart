@@ -37,6 +37,22 @@ class SmartService {
     return {};
   }
 
+  static Future<int> termCount() async {
+    try {
+      final res = await http
+          .get(Uri.parse('${ApiConstants.baseUrl}/api/mark-list/config'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      final body = await _ok(res);
+      final count = int.tryParse(
+              '${body['term_count'] ?? body['terms'] ?? body['data']?['term_count'] ?? ''}') ??
+          2;
+      return count > 0 ? count : 2;
+    } catch (_) {
+      return 2;
+    }
+  }
+
   static Future<Map<String, dynamic>> attendance({
     required String className,
     required String from,
@@ -53,12 +69,15 @@ class SmartService {
     String? subjectName,
     required String className,
     required int termNumber,
+    String? teacherName,
   }) async {
     final res = await http
         .get(
             _uri('/marks', {
               if (subjectName != null && subjectName.isNotEmpty)
                 'subjectName': subjectName,
+              if (teacherName != null && teacherName.isNotEmpty)
+                'teacherName': teacherName,
               'className': className,
               'termNumber': '$termNumber',
             }),

@@ -12,7 +12,7 @@ class PushService {
   static Future<void> init() async {
     // Noble has no Firebase Android app registered yet; skip push cleanly
     // instead of initialising with another school's project.
-    if (kNoble) return;
+    if (kNoble || kHadraawi) return;
     try {
       await Firebase.initializeApp();
       final fcm = FirebaseMessaging.instance;

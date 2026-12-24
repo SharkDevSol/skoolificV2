@@ -4,15 +4,27 @@ import '../config/app_flavor.dart';
 /// Fresh modern design system.
 /// IQRA: maroon + orange. Noble: logo teal + brown.
 class AppColors {
-  // Primary - IQRA maroon / Noble teal
-  static const Color primary = kNoble ? Color(0xFF0E6B7A) : Color(0xFF7B2D26);
-  static const Color primaryDark = kNoble ? Color(0xFF0A4E59) : Color(0xFF5A1E18);
-  static const Color primaryLight = kNoble ? Color(0xFFE7F2F4) : Color(0xFFF5E8E7);
-  static const Color primarySoft = kNoble ? Color(0xFFF3F9FA) : Color(0xFFFCF5F5);
+  // Primary - IQRA maroon / Noble teal / HADRAAWI purple (from the logo)
+  static const Color primary = kHadraawi
+      ? Color(0xFF7B16E6)
+      : (kNoble ? Color(0xFF0E6B7A) : Color(0xFF7B2D26));
+  static const Color primaryDark = kHadraawi
+      ? Color(0xFF4E0A9E)
+      : (kNoble ? Color(0xFF0A4E59) : Color(0xFF5A1E18));
+  static const Color primaryLight = kHadraawi
+      ? Color(0xFFF1E6FF)
+      : (kNoble ? Color(0xFFE7F2F4) : Color(0xFFF5E8E7));
+  static const Color primarySoft = kHadraawi
+      ? Color(0xFFF8F3FF)
+      : (kNoble ? Color(0xFFF3F9FA) : Color(0xFFFCF5F5));
 
-  // Accent - IQRA orange / Noble brown (from the logo)
-  static const Color accent = kNoble ? Color(0xFF7A4A1E) : Color(0xFFE8872B);
-  static const Color accentSoft = kNoble ? Color(0xFFF6EEE6) : Color(0xFFFDF0E5);
+  // Accent - IQRA orange / Noble brown / HADRAAWI gold (from the logo)
+  static const Color accent = kHadraawi
+      ? Color(0xFFE59A3A)
+      : (kNoble ? Color(0xFF7A4A1E) : Color(0xFFE8872B));
+  static const Color accentSoft = kHadraawi
+      ? Color(0xFFFDF3E3)
+      : (kNoble ? Color(0xFFF6EEE6) : Color(0xFFFDF0E5));
 
   // Background & surface
   static const Color bg = Color(0xFFF7F8FC);
@@ -39,7 +51,9 @@ class AppColors {
   static const Color border = Color(0xFFE6E8F0);
   static const Color borderStrong = Color(0xFFD3D7E8);
 
-  static const Color maroonHeader = kNoble ? Color(0xFF0E6B7A) : Color(0xFF7B2D26);
+  static const Color maroonHeader = kHadraawi
+      ? Color(0xFF7B16E6)
+      : (kNoble ? Color(0xFF0E6B7A) : Color(0xFF7B2D26));
 }
 
 class AppTheme {

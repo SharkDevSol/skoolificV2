@@ -6,7 +6,6 @@ import '../../core/config/app_brand.dart';
 import '../../core/services/storage_service.dart';
 import '../../widgets/app_widgets.dart';
 import '../../app/app_shell.dart';
-import '../../app/restricted_shell.dart';
 import '../login/login_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -28,21 +27,12 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!mounted) return;
 
     final loggedIn = StorageService.isLoggedIn;
-    bool restricted = false;
-    try {
-      final raw = StorageService.user;
-      if (raw != null && raw.isNotEmpty) {
-        final j = jsonDecode(raw) as Map<String, dynamic>;
-        final perms = j['permissions'];
-        restricted = perms is List && perms.isNotEmpty;
-      }
-    } catch (_) {}
+    // Staff always use the full staff app shell (Homework, Analysis, etc.).
+    // Admin-app permissions (staff_app_access) must never hide staff features.
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (_) => loggedIn
-            ? (restricted ? const RestrictedStaffShell() : const AppShell())
-            : const LoginScreen(),
+        builder: (_) => loggedIn ? const AppShell() : const LoginScreen(),
       ),
     );
   }
@@ -85,9 +75,9 @@ class _SplashScreenState extends State<SplashScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Teacher & Staff Portal',
-                style: TextStyle(
+              Text(
+                kHadraawi ? 'HADRAAWI ACADEMY Staff Portal' : 'Teacher & Staff Portal',
+                style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textSecondary,

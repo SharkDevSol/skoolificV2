@@ -15,6 +15,7 @@ import 'app/app_provider.dart';
 import 'app/app_shell.dart';
 import 'screens/login/login_screen.dart';
 import 'screens/splash/splash_screen.dart';
+import 'widgets/force_update_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -88,7 +89,7 @@ class MyApp extends StatelessWidget {
                   GlobalWidgetsLocalizations.delegate,
                   GlobalCupertinoLocalizations.delegate,
                 ],
-                child: child ?? const SizedBox(),
+                child: ForceUpdateGate(child: child ?? const SizedBox()),
               );
             },
             navigatorKey: rootNavigatorKey,

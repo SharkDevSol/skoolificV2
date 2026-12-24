@@ -7,11 +7,11 @@ import '../../core/config/app_brand.dart';
 import '../../core/utils/error_text.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/biometric_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../widgets/app_widgets.dart';
 import '../../app/app_provider.dart';
 import '../../app/app_shell.dart';
-import '../../app/restricted_shell.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -28,6 +28,8 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePass = true;
   bool _rememberMe = false;
   bool _loading = false;
+  bool _biometricAvailable = false;
+  bool _biometricLoading = false;
   String? _error;
   int _failed = 0;
   DateTime? _lockUntil;
@@ -35,7 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool get _locked => _lockUntil != null && DateTime.now().isBefore(_lockUntil!);
 
   final List<String> _quickBranches = [
-    if (!kNoble) ...[
+    if (!kFixedSchool) ...[
       'IQRA1',
       'IQRA2',
       'IQRA3',
@@ -49,8 +51,8 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _rememberMe = StorageService.rememberMe;
-    final savedBranch = kNoble
-        ? 'NOBLE'
+    final savedBranch = kFixedSchool
+        ? kDefaultBranch
         : (StorageService.branchCode ?? StorageService.savedBranchCode ?? kDefaultBranch);
     _branchCtrl.text = (kIqraOnly && savedBranch.toUpperCase().contains('BILAL'))
         ? 'IQRA1'
@@ -60,6 +62,58 @@ class _LoginScreenState extends State<LoginScreen> {
       _userCtrl.text = StorageService.rememberedUsername ?? '';
       _passCtrl.text = StorageService.rememberedPassword ?? '';
     }
+    _refreshBiometricFlag();
+  }
+
+  Future<void> _refreshBiometricFlag() async {
+    final supported = await BiometricService.isAvailable();
+    final hasCreds = StorageService.biometricCredentials != null;
+    if (!mounted) return;
+    setState(() => _biometricAvailable = supported && hasCreds);
+  }
+
+  Future<bool?> _askEnableBiometric() {
+    if (!mounted) return Future.value(false);
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Enable fingerprint login?'),
+        content: const Text(
+            'Use your fingerprint or face unlock to sign in next time. Your login stays on this device.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Not now')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Enable')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleBiometricLogin() async {
+    if (_loading || _biometricLoading) return;
+    final creds = StorageService.biometricCredentials;
+    if (creds == null) {
+      setState(() => _biometricAvailable = false);
+      return;
+    }
+    setState(() {
+      _biometricLoading = true;
+      _error = null;
+    });
+    final ok = await BiometricService.authenticate(
+      reason: kNoble ? 'Sign in to Noble Staff' : (kHadraawi ? 'Sign in to HADRAAWI Staff' : (kBilal ? 'Sign in to Bilal Staff' : 'Sign in to the staff app')),
+    );
+    if (!mounted) return;
+    setState(() => _biometricLoading = false);
+    if (!ok) return;
+    final branch = kFixedSchool ? kDefaultBranch : (creds['branch'] ?? '');
+    _branchCtrl.text = branch;
+    _userCtrl.text = creds['username'] ?? '';
+    _passCtrl.text = creds['password'] ?? '';
+    await _login(rememberMe: _rememberMe, fromBiometric: true);
   }
 
   @override
@@ -71,8 +125,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    await _login(rememberMe: _rememberMe, fromBiometric: false);
+  }
+
+  Future<void> _login({required bool rememberMe, required bool fromBiometric}) async {
     if (_locked) { setState(() => _error = 'Too many wrong attempts. Locked for 1 minute.'); return; }
-    final branch = kNoble ? 'NOBLE' : _branchCtrl.text.trim().toUpperCase();
+    final branch = kFixedSchool ? kDefaultBranch : _branchCtrl.text.trim().toUpperCase();
     final username = _userCtrl.text.trim();
     final password = _passCtrl.text;
 
@@ -116,10 +174,38 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       await StorageService.setRememberMe(
-        _rememberMe,
+        rememberMe,
         username: username,
         password: password,
       );
+
+      // Biometric login: keep saved credentials fresh for existing users, and
+      // offer to enable it once after the first successful password login.
+      if (StorageService.biometricEnabled) {
+        await StorageService.saveBiometricCredentials(
+          branchCode: branch,
+          username: username,
+          password: password,
+        );
+      } else if (!fromBiometric) {
+        final supported = await BiometricService.isAvailable();
+        if (supported && !StorageService.biometricPrompted) {
+          final enable = await _askEnableBiometric();
+          if (enable == true) {
+            final authOk = await BiometricService.authenticate(
+              reason: 'Confirm fingerprint to enable biometric login',
+            );
+            if (authOk) {
+              await StorageService.saveBiometricCredentials(
+                branchCode: branch,
+                username: username,
+                password: password,
+              );
+            }
+          }
+          await StorageService.setBiometricPrompted();
+        }
+      }
 
       if (!mounted) return;
       final provider = Provider.of<AppProvider>(context, listen: false);
@@ -133,7 +219,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => provider.user?.permissions.isNotEmpty == true ? const RestrictedStaffShell() : const AppShell()),
+        MaterialPageRoute(builder: (_) => const AppShell()),
       );
     } catch (e) {
       if (mounted) {
@@ -188,7 +274,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      kNoble ? kAppName : tr(context, 'app_title'),
+                      kFixedSchool ? kAppName : tr(context, 'app_title'),
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w800,
@@ -198,7 +284,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      kNoble ? 'Sign in to Noble Staff' : tr(context, 'sign_in'),
+                      kNoble ? 'Sign in to Noble Staff' : (kHadraawi ? 'Sign in to HADRAAWI Staff' : (kBilal ? 'Sign in to Bilal Staff' : tr(context, 'sign_in'))),
                       style: TextStyle(
                         fontSize: 14,
                         color: isDark ? Colors.white70 : AppColors.textSecondary,
@@ -212,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (!kNoble) ...[
+                          if (!kFixedSchool) ...[
                           // Quick Branch Pills
                           Text(
                             tr(context, 'branch_code'),
@@ -346,11 +432,54 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 20),
 
                           // Submit Button
-                          PrimaryButton(
-                            label: tr(context, 'login'),
-                            loading: _loading,
-                            onPressed: _handleLogin,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: PrimaryButton(
+                                  label: tr(context, 'login'),
+                                  loading: _loading,
+                                  onPressed: _handleLogin,
+                                ),
+                              ),
+                              if (_biometricAvailable) ...[
+                                const SizedBox(width: 10),
+                                Tooltip(
+                                  message: 'Login with fingerprint',
+                                  child: SizedBox(
+                                    width: 52,
+                                    height: 52,
+                                    child: OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(16)),
+                                      ),
+                                      onPressed: _loading || _biometricLoading
+                                          ? null
+                                          : _handleBiometricLogin,
+                                      child: _biometricLoading
+                                          ? const SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(strokeWidth: 2),
+                                            )
+                                          : const Icon(Icons.fingerprint, size: 26),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
+                          if (_biometricAvailable) ...[
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              onPressed: _loading || _biometricLoading
+                                  ? null
+                                  : _handleBiometricLogin,
+                              icon: const Icon(Icons.fingerprint, size: 18),
+                              label: const Text('Login with fingerprint'),
+                            ),
+                          ],
                         ],
                       ),
                     ),

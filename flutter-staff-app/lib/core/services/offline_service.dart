@@ -203,6 +203,17 @@ class OfflineService {
                 attachmentPath: op['attachmentPath'] as String?,
               );
               break;
+            case 'staff_scan':
+              final scanRes = await api.staffAttendanceScan(
+                staffId: '${op['staffId']}',
+                staffName: '${op['staffName']}',
+                scanAt: '${op['scanAt']}',
+              );
+              // Drop permanent rejections (cooldown / already completed) so
+              // they do not loop forever; keep network/500 errors for retry.
+              final sc = scanRes['status'];
+              ok = scanRes['ok'] == true || sc == 400 || sc == 429;
+              break;
             default:
               ok = true; // unknown op — drop it
           }

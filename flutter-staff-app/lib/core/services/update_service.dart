@@ -5,8 +5,12 @@ import '../config/app_flavor.dart';
 /// The store updates the app automatically; the in-app button simply opens
 /// the Play listing so a teacher can tap Update there.
 class UpdateService {
-  static String get packageName =>
-      kNoble ? 'com.skoolific.noblestaff' : 'com.skoolific.staff';
+  static String get packageName => kHadraawi
+      ? 'com.skoolific.hadraawistaff'
+      : (kNoble ? 'com.skoolific.noblestaff' : (kBilal ? 'com.skoolific.bilalstaff' : 'com.skoolific.staff'));
+  static String get iosPackageName => kHadraawi
+      ? 'com.skoolific.hadraawistaff'
+      : (kNoble ? 'com.skoolific.noblestaff' : (kBilal ? 'com.skoolific.bilalstaff' : 'com.skoolific.iqraStaff'));
 
   /// Play Store listing (used when the market:// scheme is unavailable).
   static String get playStoreUrl =>

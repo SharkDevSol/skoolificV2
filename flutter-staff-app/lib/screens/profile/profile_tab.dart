@@ -81,7 +81,13 @@ class ProfileTab extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: kNoble
+                    colors: kHadraawi
+                        ? [
+                            Color(0xFF7B16E6),
+                            Color(0xFF4E0A9E),
+                            Color(0xFF2D0566),
+                          ]
+                        : kNoble
                         ? [
                             Color(0xFF0E6B7A),
                             Color(0xFF0A4E59),
@@ -132,7 +138,7 @@ class ProfileTab extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      kNoble ? 'NOBLE ACADEMY' : 'IQRA ACADEMY',
+                                      kHadraawi ? 'HADRAAWI ACADEMY' : (kNoble ? 'NOBLE ACADEMY' : 'IQRA ACADEMY'),
                                       style: TextStyle(
                                         color: Colors.white,
                                         fontSize: 15,

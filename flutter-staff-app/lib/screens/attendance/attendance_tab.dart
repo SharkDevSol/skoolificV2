@@ -824,8 +824,12 @@ class _AttendanceTabState extends State<AttendanceTab> {
   /// from the current month.
   (int, int) get _reportEthMonth {
     final now = EthiopianDate.fromGregorian(DateTime.now());
-    final total = now.year * 12 + (now.month - 1) + _reportMonthOffset;
-    return (total ~/ 12, total % 12 + 1);
+    // The Ethiopian calendar has 13 months (Pagume is month 13). Using 12
+    // here skipped Pagume and shifted the report month by one every new year.
+    final total = now.year * 13 + (now.month - 1) + _reportMonthOffset;
+    final year = total >= 0 ? total ~/ 13 : ((total + 1) ~/ 13) - 1;
+    final month = total - year * 13 + 1;
+    return (year, month);
   }
 
   /// Gregorian day 1 of an Ethiopian (year, month). Walks a few days from a
@@ -849,6 +853,14 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
   int _ethMonthLength(int y, int m) =>
       m == 13 ? ((y % 4 == 3) ? 6 : 5) : 30;
+
+  /// Ethiopian month names including Pagume (month 13). EthiopianDate.monthNames
+  /// may only expose the 12 regular months.
+  String _ethMonthName(int month) => month == 13
+      ? 'Pagume'
+      : (month >= 1 && month <= EthiopianDate.monthNames.length
+          ? EthiopianDate.monthNames[month - 1]
+          : 'Month $month');
 
   Future<void> _loadReport() async {
     if (_selectedClass == null) return;
@@ -958,7 +970,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
               icon: Icons.bar_chart_outlined, message: tr(context, 'no_report_yet')));
     }
     final (ey, em) = _reportEthMonth;
-    final monthLabel = '${EthiopianDate.monthNames[em - 1]} $ey E.C.';
+    final monthLabel = '${_ethMonthName(em)} $ey E.C.';
 
     List<_AttStudentReport> topWhere(
         int Function(_AttStudentReport) score) {

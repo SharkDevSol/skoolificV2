@@ -772,4 +772,59 @@ class ApiService {
     } catch (_) {}
     return [];
   }
+
+  // -------------------------------------------------------------- STAFF SCAN ATTENDANCE
+
+  /// Records a QR/barcode attendance scan. [scanAt] must be the original scan
+  /// time (ISO 8601 UTC) so offline scans keep their real time.
+  Future<Map<String, dynamic>> staffAttendanceScan({
+    required String staffId,
+    required String staffName,
+    required String scanAt,
+    String app = 'staff',
+    String? scannedBy,
+  }) async {
+    try {
+      final res = await http
+          .post(
+            _u(ApiConstants.staffAttendanceScan),
+            headers: _headers,
+            body: jsonEncode({
+              'staffId': staffId,
+              'staffName': staffName,
+              'scanAt': scanAt,
+              'app': app,
+              if (scannedBy != null && scannedBy.isNotEmpty) 'scannedBy': scannedBy,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      final parsed = _safeJson(res.body);
+      if (_ok(res)) {
+        return {
+          'ok': true,
+          'status': res.statusCode,
+          ...(parsed is Map ? Map<String, dynamic>.from(parsed) : <String, dynamic>{}),
+        };
+      }
+      return {
+        'ok': false,
+        'status': res.statusCode,
+        'message': parsed is Map
+            ? (parsed['error'] ?? parsed['message'] ?? 'HTTP ${res.statusCode}').toString()
+            : 'HTTP ${res.statusCode}',
+        'code': parsed is Map ? parsed['code']?.toString() : null,
+        'nextScanAt': parsed is Map ? parsed['nextScanAt'] : null,
+        'alreadyScanned': parsed is Map ? parsed['alreadyScanned'] : null,
+        'scannedByApp': parsed is Map ? parsed['scannedByApp'] : null,
+        'scannedByName': parsed is Map ? parsed['scannedByName'] : null,
+      };
+    } catch (e) {
+      return {
+        'ok': false,
+        'status': 0,
+        'offline': true,
+        'message': e.toString(),
+      };
+    }
+  }
 }

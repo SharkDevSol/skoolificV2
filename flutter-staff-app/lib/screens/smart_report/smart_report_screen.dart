@@ -38,6 +38,7 @@ class _SmartReportScreenState extends State<SmartReportScreen>
   bool _marksLoading = false;
   bool _marksLoadedOnce = false;
   String? _marksError;
+  int _markTermCount = 2;
   List<Map<String, dynamic>> _markReports = [];
 
   static const List<String> _monthNames = [
@@ -54,8 +55,15 @@ class _SmartReportScreenState extends State<SmartReportScreen>
         (prov.assignedClasses.isNotEmpty ? prov.assignedClasses.first : null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAttendance();
+      _loadMarkTermCount();
       _loadMarksIfReady();
     });
+  }
+
+  Future<void> _loadMarkTermCount() async {
+    final n = await SmartService.termCount();
+    if (!mounted) return;
+    setState(() => _markTermCount = n > 0 ? n : 1);
   }
 
   @override
@@ -81,10 +89,33 @@ class _SmartReportScreenState extends State<SmartReportScreen>
   List<TeacherAssignment> get _assignments =>
       Provider.of<AppProvider>(context, listen: false).markAssignments;
 
+  String get _teacherName {
+    final prov = Provider.of<AppProvider>(context, listen: false);
+    final profileName = prov.profile?.name.trim() ?? '';
+    if (profileName.isNotEmpty) return profileName;
+    return prov.user?.name.trim() ?? '';
+  }
+
+  bool _isClassTeacherFor(String? className) {
+    if (className == null || className.trim().isEmpty) return false;
+    final prov = Provider.of<AppProvider>(context, listen: false);
+    if (!prov.isClassTeacher) return false;
+    final target = className.trim().toLowerCase();
+    return prov.assignedClasses.any((c) => c.trim().toLowerCase() == target);
+  }
+
   List<String> get _markClasses {
+    final prov = Provider.of<AppProvider>(context, listen: false);
     final set = <String>{};
     for (final assignment in _assignments) {
       if (assignment.className.trim().isNotEmpty) set.add(assignment.className);
+    }
+    // A class teacher (attendance/homeroom teacher) can open every mark list
+    // of the class even without a subject assignment in that class.
+    if (prov.isClassTeacher) {
+      for (final c in prov.assignedClasses) {
+        if (c.trim().isNotEmpty) set.add(c);
+      }
     }
     final list = set.toList()..sort();
     return list;
@@ -97,6 +128,9 @@ class _SmartReportScreenState extends State<SmartReportScreen>
     }
     if (_markClass == null) {
       for (final assignment in _assignments) set.add(assignment.termNumber);
+    }
+    if (_isClassTeacherFor(_markClass)) {
+      for (var t = 1; t <= _markTermCount; t++) set.add(t);
     }
     final list = set.toList()..sort();
     return list.isEmpty ? [1] : list;
@@ -120,10 +154,16 @@ class _SmartReportScreenState extends State<SmartReportScreen>
   }
 
   void _loadMarksIfReady() {
-    final list = _assignments;
-    if (list.isEmpty || _marksLoadedOnce || _marksLoading) return;
+    final prov = Provider.of<AppProvider>(context, listen: false);
+    final hasClassTeacherClasses = prov.isClassTeacher && prov.assignedClasses.isNotEmpty;
+    if ((_assignments.isEmpty && !hasClassTeacherClasses) || _marksLoadedOnce || _marksLoading) {
+      return;
+    }
+    final classes = _markClasses;
+    if (classes.isEmpty) return;
     _marksLoadedOnce = true;
-    _markClass ??= list.first.className;
+    final preferred = prov.selectedClass;
+    _markClass ??= (preferred != null && classes.contains(preferred)) ? preferred : classes.first;
     final terms = _markTerms;
     if (!terms.contains(_markTerm)) _markTerm = terms.first;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -222,23 +262,38 @@ class _SmartReportScreenState extends State<SmartReportScreen>
   }
 
   Future<void> _loadMarks() async {
-    if (_markClass == null) return;
+    final className = _markClass;
+    if (className == null) return;
+    final classTeacher = _isClassTeacherFor(className);
+    final teacherName = _teacherName;
     setState(() {
       _marksLoading = true;
       _marksError = null;
     });
     try {
       final reports = await SmartService.marks(
-        className: _markClass!,
+        className: className,
         termNumber: _markTerm,
+        teacherName: teacherName.isEmpty ? null : teacherName,
       );
       if (!mounted) return;
-      final subjects = reports
+      // Extra client-side guard: a subject teacher only sees the mark lists
+      // assigned to them; a class teacher sees every mark list of the class.
+      final visible = classTeacher
+          ? reports
+          : reports.where((report) {
+              final subject = '${report['subjectName'] ?? ''}'.trim();
+              if (subject.isEmpty) return false;
+              return _assignments.any((a) =>
+                  a.className.trim().toLowerCase() == className.trim().toLowerCase() &&
+                  a.subjectName.trim().toLowerCase() == subject.toLowerCase());
+            }).toList();
+      final subjects = visible
           .map((report) => '${report['subjectName'] ?? ''}')
           .where((name) => name.isNotEmpty)
           .toList();
       setState(() {
-        _markReports = reports;
+        _markReports = visible;
         if (_markSubject == null || !subjects.contains(_markSubject)) {
           _markSubject = subjects.isNotEmpty ? subjects.first : null;
         }
@@ -262,7 +317,7 @@ class _SmartReportScreenState extends State<SmartReportScreen>
         child: Column(
           children: [
             const PageHeader(
-              title: 'Smart Report',
+              title: 'Analysis',
               icon: Icons.insights,
             ),
             Container(
@@ -1178,7 +1233,7 @@ class _SmartReportScreenState extends State<SmartReportScreen>
   // -------------------------------------------------------------------- marks
 
   Widget _marksView() {
-    if (_assignments.isEmpty) {
+    if (_markClasses.isEmpty) {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: const [

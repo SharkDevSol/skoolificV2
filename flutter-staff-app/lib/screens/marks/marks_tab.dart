@@ -466,8 +466,8 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
         if (mounted) {
           showError(
             context,
-            'Saved $savedCount of ${rows.length}. Not saved: ${missing.join(', ')}'
-            '${api.lastIgnoredNames.isNotEmpty ? ' (hidden by the unpaid-fees rule)' : ''}',
+            'Saved $savedCount of ${rows.length}. Not saved: ${missing.join(', ')}. '
+            'Please refresh and try again.',
           );
         }
         await _fetchMarkList(force: true);
@@ -640,9 +640,12 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
                                           ? _buildOneByOneView(filteredStudents)
                                           : _buildTableView(filteredStudents),
                 ),
-                // Room for the floating save bar (bottom:104 + ~70px tall
-                // ≈ 174) + nav — sized so the bar never covers the last rows.
-                SizedBox(height: keyboardOpen ? 8 : 190),
+                // Only the one-by-one view needs reserved space because it has
+                // its own bottom Prev/Next row. The table/report views extend
+                // to the bottom and add scroll padding, so short screens keep
+                // the full usable height instead of a large empty band.
+                if (_pageTab == 0 && _oneByOne && !keyboardOpen)
+                  const SizedBox(height: 182),
               ],
             ),
           ),
@@ -987,12 +990,11 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
     final map = <String, _SubjStats>{};
     await Future.wait(assignments.map((a) async {
       final key = a.offlineCacheKey;
-      if (key == curKey && _students.isNotEmpty) {
-        map[key] = _statsFromLocal(a.subjectName, a.termNumber);
-        return;
-      }
-      var payload = OfflineService.readCache<Map<String, dynamic>>(key);
-      if (payload == null && online) {
+      // Always prefer fresh server data while online so the report matches the
+      // saved mark lists (another subject may have changed on this device or
+      // on the web admin). Fall back to local/cached data offline.
+      Map<String, dynamic>? payload;
+      if (online) {
         try {
           payload = await ApiService().getMarkList(
             subjectName: a.subjectName,
@@ -1003,6 +1005,13 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
         } catch (_) {
           payload = null;
         }
+      }
+      if (payload == null) {
+        payload = OfflineService.readCache<Map<String, dynamic>>(key);
+      }
+      if (payload == null && key == curKey && _students.isNotEmpty) {
+        map[key] = _statsFromLocal(a.subjectName, a.termNumber);
+        return;
       }
       map[key] = payload != null
           ? _statsFromPayload(a.subjectName, a.termNumber, payload)
@@ -1486,7 +1495,7 @@ class _MarksTabState extends State<MarksTab> with WidgetsBindingObserver {
             ),
             Expanded(
               child: ListView.builder(
-                padding: EdgeInsets.only(bottom: 12 + MediaQuery.of(context).viewInsets.bottom),
+                padding: EdgeInsets.only(bottom: 12 + MediaQuery.of(context).viewInsets.bottom + (MediaQuery.of(context).viewInsets.bottom > 50 ? 0 : 176)),
                 itemCount: students.length,
                 itemBuilder: (context, idx) {
                   final student = students[idx];

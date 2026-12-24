@@ -37,10 +37,20 @@ android {
             applicationId = "com.skoolific.staff"
             resValue("string", "app_name", "IQRA Staff")
         }
+        create("bilal") {
+            dimension = "school"
+            applicationId = "com.skoolific.bilalstaff"
+            resValue("string", "app_name", "Bilal Staff")
+        }
         create("noble") {
             dimension = "school"
             applicationId = "com.skoolific.noblestaff"
             resValue("string", "app_name", "Noble Staff")
+        }
+        create("hadraawi") {
+            dimension = "school"
+            applicationId = "com.skoolific.hadraawistaff"
+            resValue("string", "app_name", "HADRAAWI Staff")
         }
     }
 
@@ -98,6 +108,10 @@ flutter {
 
 // 6.2: FCM — the firebase_messaging Flutter plugin brings the native library;
 // we only apply the google-services plugin to read google-services.json.
-if (!project.hasProperty("noFirebase")) {
+// Bilal Staff has no separate Firebase google-services client in this project.
+// Skip the Google Services plugin for Bilal builds (the app handles missing
+// Firebase gracefully and still supports manual/foreground refresh).
+val isBilalBuild = gradle.startParameter.taskNames.any { it.contains("Bilal", ignoreCase = true) }
+if (!project.hasProperty("noFirebase") && !isBilalBuild) {
     apply(plugin = "com.google.gms.google-services")
 }
