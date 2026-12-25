@@ -315,3 +315,45 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
+
+  iqra-finance-ios:
+    name: IQRA Finance iOS (App Store)
+    environment:
+      groups:
+        - ios_credentials
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    integrations:
+      app_store_connect: OneCo Solutions
+    working_directory: flutter-finance-app
+    scripts:
+      - name: Set up keychain and code signing
+        script: |
+          keychain initialize
+          CERT_KEY_ARG=""
+          if [ -n "$CERTIFICATE_PRIVATE_KEY" ]; then
+            CERT_KEY_ARG="--certificate-key=@env:CERTIFICATE_PRIVATE_KEY"
+          fi
+          app-store-connect fetch-signing-files "com.skoolific.finance" \
+            --type IOS_APP_STORE \
+            $CERT_KEY_ARG \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles --project ios/Runner.xcodeproj --archive-method app-store --code-signing-setup-verbose-logging
+      - name: Fetch dependencies
+        script: flutter pub get
+      - name: Build IQRA Finance IPA for App Store
+        script: |
+          if [ -f "$HOME/export_options.plist" ]; then
+            flutter build ipa --release --build-name=1.0.13 --build-number=14 --export-options-plist=$HOME/export_options.plist
+          else
+            flutter build ipa --release --build-name=1.0.13 --build-number=14
+          fi
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

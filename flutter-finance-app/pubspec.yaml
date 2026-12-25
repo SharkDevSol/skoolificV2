@@ -1,0 +1,34 @@
+name: finance_portal_app
+description: "IQRA / Noble Finance — all Super Finance pages in one app"
+publish_to: 'none'
+version: 1.0.13+14
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  local_auth: ^3.0.4
+  flutter_secure_storage: ^10.3.4
+  path_provider: ^2.1.7
+  share_plus: ^10.1.4
+  url_launcher: ^6.3.3
+  mobile_scanner: ^7.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/noble_logo.png
+    - assets/images/iqra_logo.png
+    - assets/images/hadraawi_logo.png
