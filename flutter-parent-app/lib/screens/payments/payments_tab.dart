@@ -7,6 +7,8 @@ import '../../widgets/app_widgets.dart';
 import '../../widgets/ward_selector.dart';
 import '../../models/models.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/config/app_brand.dart';
+import '../../core/config/app_flavor.dart';
 
 class PaymentsTab extends StatefulWidget {
   const PaymentsTab({super.key});
@@ -342,9 +344,17 @@ class _ReceiptWidget extends StatelessWidget {
     final receiptNo = (p.receiptNumber?.isNotEmpty ?? false) ? p.receiptNumber! : '—';
     final invoiceId = p.invoiceNumber;
 
+    // School receipt branding: HADRAAWI purple/gold, Noble teal/brown, IQRA maroon/cream
+    final Color paperColor = kHadraawi ? const Color(0xFFF7F2FC) : (kNoble ? const Color(0xFFF4F7F8) : const Color(0xFFF1E6D1));
+    final Color inkColor = kHadraawi ? const Color(0xFF271933) : (kNoble ? const Color(0xFF17272D) : const Color(0xFF5A3A22));
+    final Color titleColor = kHadraawi ? const Color(0xFF5A1BA8) : (kNoble ? const Color(0xFF00546C) : const Color(0xFF8B0000));
+    final Color accentColor = kHadraawi ? const Color(0xFFB7791F) : (kNoble ? const Color(0xFF6B3F1A) : const Color(0xFFE2C499));
+    final Color figureBg = kHadraawi ? Colors.white : (kNoble ? Colors.white : const Color(0xFFF8F0DE));
+    final Color figureBorder = kHadraawi ? const Color(0xFFD4C2E8) : (kNoble ? const Color(0xFFAFC3C9) : const Color(0xFFD3B68E));
+
     return Container(
       width: 800,
-      color: const Color(0xFFF1E6D1),
+      color: paperColor,
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,34 +362,49 @@ class _ReceiptWidget extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Image.asset('assets/images/logo.png', width: 80, height: 80, fit: BoxFit.contain),
+              Image.asset(AppBrand.logo, width: 80, height: 80, fit: BoxFit.contain),
               const SizedBox(width: 16),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text('Dugsiga Barbaarinta Caruurta, Hoose, Dhexe & Sare Ee Iqra', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF5A3A22), fontFamily: 'serif')),
-                    Text('Iqra Kindergarten, Primary, Intermediate and Secondary School', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF5A3A22), fontFamily: 'serif')),
-                    Text('Jigjiga, Ethiopia', style: TextStyle(fontSize: 12, color: Color(0xFF5A3A22))),
-                  ],
+                  children: kHadraawi
+                      ? [
+                          const Text('HADRAAWI ACADEMY - School Management System', textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF3B0A78), fontFamily: 'serif')),
+                          const SizedBox(height: 3),
+                          Text('Jigjiga, Ethiopia', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: inkColor)),
+                        ]
+                      : kNoble
+                      ? [
+                          const Text('Noble Academy - School Management System', textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF003B4D), fontFamily: 'serif')),
+                          const SizedBox(height: 3),
+                          const Text('https://www.nobleacademy963@gmail.com', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF6B3F1A), fontFamily: 'monospace')),
+                          const SizedBox(height: 3),
+                          Text('Mobile No.: +251933259453  -  Mobile No.: +251915705880', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: inkColor)),
+                          const SizedBox(height: 3),
+                          Text('Jigjiga, Ethiopia', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: inkColor)),
+                        ]                      : const [
+                          Text('Dugsiga Barbaarinta Caruurta, Hoose, Dhexe & Sare Ee Iqra', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF5A3A22), fontFamily: 'serif')),
+                          Text('Iqra Kindergarten, Primary, Intermediate and Secondary School', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF5A3A22), fontFamily: 'serif')),
+                          Text('Jigjiga, Ethiopia', style: TextStyle(fontSize: 12, color: Color(0xFF5A3A22))),
+                        ],
                 ),
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(tr(context, 'cash_receipt'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF8B0000), fontFamily: 'serif')),
+                  Text(tr(context, 'cash_receipt'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: titleColor, fontFamily: 'serif')),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Text('DATE ', style: TextStyle(fontSize: 12, color: Color(0xFF5A3A22))),
+                      Text('DATE ', style: TextStyle(fontSize: 12, color: inkColor)),
                       Container(
                         padding: const EdgeInsets.only(bottom: 2),
-                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF5A3A22)))),
-                        child: Text(date, style: const TextStyle(fontSize: 14, color: Color(0xFF5A3A22))),
+                        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: inkColor))),
+                        child: Text(date, style: TextStyle(fontSize: 14, color: inkColor)),
                       ),
                       const SizedBox(width: 16),
-                      const Text('NO. ', style: TextStyle(fontSize: 12, color: Color(0xFF5A3A22))),
-                      Text(receiptNo, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.red)),
+                      Text('NO. ', style: TextStyle(fontSize: 12, color: inkColor)),
+                      Text(receiptNo, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: (kNoble || kHadraawi) ? accentColor : Colors.red)),
                     ],
                   ),
                 ],
@@ -387,9 +412,9 @@ class _ReceiptWidget extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          Center(child: Text('Invoice ID: $invoiceId', style: const TextStyle(fontSize: 12, color: Color(0xFF5A3A22)))),
+          Center(child: Text('Invoice ID: $invoiceId', style: TextStyle(fontSize: 12, color: inkColor))),
           const SizedBox(height: 16),
-          const Divider(color: Color(0xFFE2C499), thickness: 2),
+          Divider(color: accentColor, thickness: 2),
           const SizedBox(height: 16),
 
           Row(
@@ -400,46 +425,58 @@ class _ReceiptWidget extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('From', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Color(0xFF5A3A22))),
+                    Text('From', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: inkColor)),
                     Text('Guardian Name / ${ward.studentName}', style: const TextStyle(fontSize: 16, color: Colors.black)),
                     const SizedBox(height: 16),
-                    Text(tr(context, 'purpose_of_payment'), style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Color(0xFF5A3A22))),
+                    Text(tr(context, 'purpose_of_payment'), style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: inkColor)),
                     Text('Monthly Tuition Fee - ${p.month}', style: const TextStyle(fontSize: 16, color: Colors.black)),
                     const SizedBox(height: 4),
                     Text(invoiceId, style: const TextStyle(fontSize: 14, color: Colors.black54)),
                     const SizedBox(height: 16),
-                    Text('Remainder', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Color(0xFF5A3A22))),
+                    Text('Remainder', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: inkColor)),
                   ],
                 ),
               ),
-              Container(width: 1, height: 180, color: const Color(0xFFE2C499), margin: const EdgeInsets.symmetric(horizontal: 24)),
+              Container(width: 1, height: 180, color: accentColor, margin: const EdgeInsets.symmetric(horizontal: 24)),
               Expanded(
                 flex: 1,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(context, 'amount_in_words'), style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Color(0xFF5A3A22))),
-                    Text(tr(context, 'total_paid_value_only'), style: TextStyle(fontSize: 16, color: Colors.black)),
+                    Text(tr(context, 'amount_in_words'), style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: inkColor)),
+                    Text(tr(context, 'total_paid_value_only'), style: const TextStyle(fontSize: 16, color: Colors.black)),
                     const SizedBox(height: 16),
-                    Align(alignment: Alignment.centerRight, child: Text(tr(context, 'payment_in_figures'), style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Color(0xFF5A3A22)))),
+                    Align(alignment: Alignment.centerRight, child: Text(tr(context, 'payment_in_figures'), style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: inkColor))),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8F0DE),
-                        border: Border.all(color: const Color(0xFFD3B68E)),
+                        color: figureBg,
+                        border: Border.all(color: figureBorder),
                       ),
                       child: Text('${p.paidAmount.toStringAsFixed(2)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black)),
                     ),
                     const SizedBox(height: 24),
-                    const Text("Cashier's Name & Sign", style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Color(0xFF5A3A22))),
+                    Text("Cashier's Name & Sign", style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: inkColor)),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 32),
-          const Center(child: Text('Iqra Academy • Jigjiga, Ethiopia • 0705377079', style: TextStyle(fontSize: 10, color: Color(0xFF5A3A22)))),
+          Center(
+            child: kHadraawi
+                ? Text('HADRAAWI ACADEMY - School Management System  -  Jigjiga, Ethiopia', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: inkColor))
+                : kNoble
+                ? const Column(
+                    children: [
+                      Text('Mobile No.: +251933259453  -  Mobile No.: +251915705880', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF00546C))),
+                      SizedBox(height: 3),
+                      Text('Noble Academy - School Management System  -  https://www.nobleacademy963@gmail.com', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: Color(0xFF4C5C62))),
+                    ],
+                  )
+                : const Text('Iqra Academy - Jigjiga, Ethiopia - 0705377079', style: TextStyle(fontSize: 10, color: Color(0xFF5A3A22))),
+          ),
         ],
       ),
     );

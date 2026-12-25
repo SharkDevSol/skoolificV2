@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
+import '../config/app_flavor.dart';
 
 /// FIX 11: in-app update system.
 /// The app checks a small version.json on the server:
@@ -12,7 +13,14 @@ class UpdateService {
   static const String versionEndpoint =
       'https://iqra.skoolific.com/downloads/parent-app/version.json';
 
-  static const String appVersion = '5.13.1'; // keep in sync with pubspec
+  static const String appVersion = kHadraawi ? '1.0.1' : (kNoble ? '1.0.15' : '5.14.19'); // keep in sync with pubspec
+
+  static String get packageName => kHadraawi
+      ? 'com.skoolific.hadraawiparent'
+      : (kNoble ? 'com.skoolific.nobleparent' : 'com.skoolific.guardian');
+
+  static String get playStoreUrl =>
+      'https://play.google.com/store/apps/details?id=$packageName';
 
   /// Returns null if up-to-date (or check fails => treated as up-to-date),
   /// otherwise a map {version, url, notes}.
@@ -36,7 +44,7 @@ class UpdateService {
         return {
           'version': latest,
           // FIX: version.json uses "apk_url" — read both keys
-          'url': (data['apkUrl'] ?? data['apk_url'])?.toString() ?? '',
+          'url': playStoreUrl,
           'notes': data['notes']?.toString() ?? '',
         };
       }

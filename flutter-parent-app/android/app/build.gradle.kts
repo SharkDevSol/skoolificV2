@@ -39,6 +39,11 @@ android {
             applicationId = "com.skoolific.nobleparent"
             resValue("string", "app_name", "Noble Parent")
         }
+        create("hadraawi") {
+            dimension = "school"
+            applicationId = "com.skoolific.hadraawiparent"
+            resValue("string", "app_name", "HADRAAWI Parent")
+        }
     }
 
     buildFeatures {

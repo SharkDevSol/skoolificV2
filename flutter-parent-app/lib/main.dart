@@ -11,9 +11,11 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 export 'core/services/push_service.dart' show firebaseBackgroundHandler;
 import 'core/theme/app_theme.dart';
 import 'core/config/app_flavor.dart';
+import 'core/config/app_brand.dart';
 import 'core/l10n/app_localizations.dart';
 import 'app/app_provider.dart';
 import 'app/app_shell.dart';
+import 'update_gate.dart';
 import 'screens/login/login_screen.dart';
 
 void main() async {
@@ -115,7 +117,14 @@ class MyApp extends StatelessWidget {
                   GlobalWidgetsLocalizations.delegate,
                   GlobalCupertinoLocalizations.delegate,
                 ],
-                child: child ?? const SizedBox(),
+                child: ForceUpdateGate(
+                  child: child ?? const SizedBox(),
+                  baseUrl: kHadraawi ? 'https://hadraawi.skoolific.com' : (kNoble ? 'https://noble.skoolific.com' : 'https://iqra.skoolific.com'),
+                  packageName: kHadraawi ? 'com.skoolific.hadraawiparent' : (kNoble ? 'com.skoolific.nobleparent' : 'com.skoolific.guardian'),
+                  iosPackageName: kHadraawi ? 'com.skoolific.hadraawiParent' : (kNoble ? 'com.skoolific.nobleParent' : 'com.skoolific.iqraParent'),
+                  appTitle: kAppName,
+                  logoAsset: AppBrand.logo,
+                ),
               );
             },
             navigatorKey: rootNavigatorKey,

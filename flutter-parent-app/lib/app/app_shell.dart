@@ -111,7 +111,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   }
 
   Future<void> _silentUpdateCheck() async {
-    await PlayStoreUpdate.check();
+    // await PlayStoreUpdate.check(); // server-side ForceUpdateGate handles all platforms
     final update = await UpdateService.checkForUpdate();
     if (mounted) {
       setState(() {

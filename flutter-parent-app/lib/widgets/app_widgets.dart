@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import '../core/theme/app_theme.dart';
 import '../core/config/app_flavor.dart';
@@ -360,7 +360,7 @@ class GradientBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    // 10.3: modern brand background — subtle maroon glow top, warm cream bottom
+    // 10.3: modern brand background â€” subtle maroon glow top, warm cream bottom
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -368,31 +368,44 @@ class GradientBackground extends StatelessWidget {
           end: Alignment.bottomCenter,
           stops: const [0.0, 0.35, 1.0],
           colors: isDark
-              ? (kNoble
+              ? (kHadraawi
                   ? [
-                      const Color(0xFF07333C),
-                      const Color(0xFF101B1E),
-                      const Color(0xFF0A0F11),
+                      const Color(0xFF2A0D4A),
+                      const Color(0xFF160B24),
+                      const Color(0xFF0C0712),
                     ]
-                  : [
-                      const Color(0xFF2A1412),
-                      const Color(0xFF151515),
-                      const Color(0xFF0D0D0D),
-                    ])
-              : (kNoble
+                  : (kNoble
+                      ? [
+                          const Color(0xFF07333C),
+                          const Color(0xFF101B1E),
+                          const Color(0xFF0A0F11),
+                        ]
+                      : [
+                          const Color(0xFF2A1412),
+                          const Color(0xFF151515),
+                          const Color(0xFF0D0D0D),
+                        ]))
+              : (kHadraawi
                   ? [
                       AppColors.primaryLight.withValues(alpha: 0.55),
-                      const Color(0xFFF4FAFB),
-                      const Color(0xFFEAF4F6),
+                      const Color(0xFFFBF7FF),
+                      const Color(0xFFF3EAFB),
                     ]
-                  : [
-                      AppColors.primaryLight.withValues(alpha: 0.55),
-                      const Color(0xFFFBF7F5),
-                      const Color(0xFFF5EFEA),
-                    ]),
+                  : (kNoble
+                      ? [
+                          AppColors.primaryLight.withValues(alpha: 0.55),
+                          const Color(0xFFF4FAFB),
+                          const Color(0xFFEAF4F6),
+                        ]
+                      : [
+                          AppColors.primaryLight.withValues(alpha: 0.55),
+                          const Color(0xFFFDF5F4),
+                          const Color(0xFFF8EBE9),
+                        ])),
         ),
       ),
       child: child,
     );
   }
 }
+

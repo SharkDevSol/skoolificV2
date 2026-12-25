@@ -2,6 +2,7 @@ package com.skoolific.guardian
 
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -42,6 +43,26 @@ class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {
                         // Very old Android — assume enabled
                         result.success(true)
+                    }
+                }
+                "getVersionInfo" -> {
+                    try {
+                        val pm = packageManager
+                        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+                        } else {
+                            @Suppress("DEPRECATION")
+                            pm.getPackageInfo(packageName, 0)
+                        }
+                        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            info.longVersionCode
+                        } else {
+                            @Suppress("DEPRECATION")
+                            info.versionCode.toLong()
+                        }
+                        result.success(mapOf("versionCode" to code.toInt(), "versionName" to (info.versionName ?: "")))
+                    } catch (e: Exception) {
+                        result.error("VERSION_ERROR", e.message, null)
                     }
                 }
                 else -> result.notImplemented()

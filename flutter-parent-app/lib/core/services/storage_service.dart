@@ -1,4 +1,4 @@
-import 'package:shared_preferences/shared_preferences.dart';
+﻿import 'package:shared_preferences/shared_preferences.dart';
 
 class StorageService {
   static const String _tokenKey = 'authToken';
@@ -27,7 +27,7 @@ class StorageService {
   static String? get user => _prefs.getString(_userKey);
   static String? get branchCode => _prefs.getString(_branchKey);
 
-  // 1.7: branch code that survives logout — for prefilling login
+  // 1.7: branch code that survives logout â€” for prefilling login
   static String? get savedBranchCode => _prefs.getString('savedBranchCode');
 
   // 1.7: manual reset of remembered branch code (from Settings)
@@ -39,7 +39,7 @@ class StorageService {
     }
   }
 
-  // 1.4: Remember Me — keep user signed in / remember username + password
+  // 1.4: Remember Me â€” keep user signed in / remember username + password
   static bool get rememberMe => _prefs.getBool('rememberMe') ?? false;
   static String? get rememberedUsername => _prefs.getString('rememberedUsername');
   // FIX 8: password too (device-local only)
@@ -59,7 +59,40 @@ class StorageService {
     }
   }
 
-  // 1.1: notification prompt state — ask once, only if notifications off
+  // 1.1: notification prompt state â€” ask once, only if notifications off
+  // ---- Biometric (fingerprint) login ----
+  static bool get biometricEnabled => _prefs.getBool('biometricEnabled') ?? false;
+  static bool get biometricPrompted => _prefs.getBool('biometricPrompted') ?? false;
+  static Future<void> setBiometricPrompted() async =>
+      _prefs.setBool('biometricPrompted', true);
+
+  static Map<String, String>? get biometricCredentials {
+    if (!biometricEnabled) return null;
+    final branch = _prefs.getString('biometricBranch') ?? '';
+    final username = _prefs.getString('biometricUsername') ?? '';
+    final password = _prefs.getString('biometricPassword') ?? '';
+    if (branch.isEmpty || username.isEmpty || password.isEmpty) return null;
+    return {'branch': branch, 'username': username, 'password': password};
+  }
+
+  static Future<void> saveBiometricCredentials({
+    required String branchCode,
+    required String username,
+    required String password,
+  }) async {
+    if (branchCode.trim().isEmpty || username.trim().isEmpty || password.isEmpty) return;
+    await _prefs.setBool('biometricEnabled', true);
+    await _prefs.setString('biometricBranch', branchCode.trim().toUpperCase());
+    await _prefs.setString('biometricUsername', username.trim());
+    await _prefs.setString('biometricPassword', password);
+  }
+
+  static Future<void> disableBiometric() async {
+    await _prefs.setBool('biometricEnabled', false);
+    await _prefs.remove('biometricBranch');
+    await _prefs.remove('biometricUsername');
+    await _prefs.remove('biometricPassword');
+  }
   static bool get notifPromptShown => _prefs.getBool('notifPromptShown') ?? false;
   static Future<void> setNotifPromptShown() async =>
       _prefs.setBool('notifPromptShown', true);
@@ -97,7 +130,7 @@ class StorageService {
 
   static String get locale => _prefs.getString('locale') ?? 'en';
 
-  // T8: one-time language selection — has the user picked a language yet?
+  // T8: one-time language selection â€” has the user picked a language yet?
   // T10: update the remembered username alone (e.g. after changing username)
   static Future<void> setRememberedUsername(String username) async {
     await _prefs.setString('rememberedUsername', username);

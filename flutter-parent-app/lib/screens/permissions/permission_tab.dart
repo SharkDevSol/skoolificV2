@@ -6,6 +6,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/services/api_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/ethiopian_picker.dart';
+import '../../widgets/app_widgets.dart';
 
 /// Parent permission request page: choose ward, one or more Ethiopian dates
 /// (past, today or future), write a reason and send it to the class teacher.
@@ -76,6 +77,10 @@ class _PermissionRequestTabState extends State<PermissionRequestTab> {
       _snack(tr(context, 'permission_need_login'));
       return;
     }
+    if (prov.wards.isEmpty) {
+      _snack(tr(context, 'no_students'));
+      return;
+    }
     if (_days.isEmpty) {
       _snack(tr(context, 'permission_select_day'));
       return;
@@ -123,9 +128,10 @@ class _PermissionRequestTabState extends State<PermissionRequestTab> {
     final card = isDark ? const Color(0xFF1E1E1E) : Colors.white;
     final text = isDark ? Colors.white : Colors.black87;
 
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
+    return GradientBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
         title: Text(tr(context, 'permission_request')),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
@@ -270,6 +276,7 @@ class _PermissionRequestTabState extends State<PermissionRequestTab> {
           ],
         ),
       ),
+    ),
     );
   }
 

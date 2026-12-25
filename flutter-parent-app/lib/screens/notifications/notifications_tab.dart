@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../core/config/app_flavor.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
@@ -60,7 +61,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
     if (_items.isEmpty) {
       _items.add(NotificationItem(
         id: 'welcome_notice',
-        title: 'IQRA Parent Portal',
+        title: '$kAppName Portal',
         body: 'Welcome! Real-time alerts for student attendance, exam marks, and school announcements will appear here.',
         time: DateTime.now().toIso8601String(),
         read: false,

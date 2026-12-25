@@ -582,13 +582,13 @@ class _ReportCardWidget extends StatelessWidget {
                     child: Column(
                       children: [
                         const SizedBox(height: 16),
-                        Text(AppBrand.schoolName, style: TextStyle(fontSize: kNoble ? 34 : 36, fontWeight: FontWeight.w900, color: AppColors.primary, letterSpacing: 2)),
-                        if (kNoble) ...[
-                          const Text('Student Grade Report', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF1A1C2E))),
+                        Text(AppBrand.schoolName, style: TextStyle(fontSize: (kNoble || kHadraawi) ? 34 : 36, fontWeight: FontWeight.w900, color: AppColors.primary, letterSpacing: 2)),
+                        if (kNoble || kHadraawi) ...[
+                          Text(AppBrand.reportTitle, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF1A1C2E))),
                           const SizedBox(height: 3),
-                          const Text('ኖብል አካዳሚ የተማሪ ውጤት መግለጫ', style: TextStyle(fontSize: 15, color: Color(0xFF1A1C2E))),
+                          Text(AppBrand.reportSubtitleAmharic, style: const TextStyle(fontSize: 15, color: Color(0xFF1A1C2E))),
                           const SizedBox(height: 2),
-                          const Text('Jigjiga ጅጅጋ', style: TextStyle(fontSize: 15, color: Color(0xFF1A1C2E))),
+                          Text(AppBrand.reportLocation, style: const TextStyle(fontSize: 15, color: Color(0xFF1A1C2E))),
                         ] else ...[
                           const Text('Iqra Kindergarten, Primary, Intermediate and Secondary School', style: TextStyle(fontSize: 14, color: Color(0xFF7B2D26))),
                           const Text('Jigjiga-Ethiopia', style: TextStyle(fontSize: 14, color: Color(0xFF7B2D26))),
@@ -602,7 +602,7 @@ class _ReportCardWidget extends StatelessWidget {
               const SizedBox(height: 16),
 
               // Title Row (Noble's requested heading already includes the title)
-              if (!kNoble)
+              if (!kNoble && !kHadraawi)
                 Row(
                   children: [
                     Expanded(child: Container(height: 2, color: AppColors.accent)),
