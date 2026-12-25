@@ -126,9 +126,9 @@ workflows:
       - name: Build IQRA Parent IPA for App Store
         script: |
           if [ -f "$HOME/export_options.plist" ]; then
-            flutter build ipa --release --build-name=5.14.19 --build-number=2042 --dart-define=IQRA_ONLY=true --export-options-plist=$HOME/export_options.plist
+            flutter build ipa --release --build-name=5.14.19 --build-number=2043 --dart-define=IQRA_ONLY=true --export-options-plist=$HOME/export_options.plist
           else
-            flutter build ipa --release --build-name=5.14.19 --build-number=2042 --dart-define=IQRA_ONLY=true
+            flutter build ipa --release --build-name=5.14.19 --build-number=2043 --dart-define=IQRA_ONLY=true
           fi
     artifacts:
       - build/ios/ipa/*.ipa
